@@ -54,3 +54,68 @@ export const getCanvasPointFromClientPoint = ({
     y: clamp(((client.y - rendered.top) / rendered.height) * canvasSize.height, 0, canvasSize.height),
   };
 };
+
+// An axis-aligned area, in either image pixels or canvas pixels.
+export type Area = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export const getAreaBetweenPoints = (start: Point, end: Point): Area => ({
+  x: Math.min(start.x, end.x),
+  y: Math.min(start.y, end.y),
+  width: Math.abs(end.x - start.x),
+  height: Math.abs(end.y - start.y),
+});
+
+// The canvas shows the `source` part of the image, scaled to `canvasSize`.
+export const getImageAreaFromCanvasArea = (area: Area, source: Area, canvasSize: Size): Area => {
+  const scaleX = source.width / canvasSize.width;
+  const scaleY = source.height / canvasSize.height;
+
+  return {
+    x: source.x + (area.x * scaleX),
+    y: source.y + (area.y * scaleY),
+    width: area.width * scaleX,
+    height: area.height * scaleY,
+  };
+};
+
+// Rounds outward to whole canvas pixels, so a redaction never leaves a partly covered pixel visible.
+// Returns undefined when no part of the area is on the canvas.
+export const getCanvasAreaFromImageArea = (area: Area, source: Area, canvasSize: Size): Area | undefined => {
+  const scaleX = canvasSize.width / source.width;
+  const scaleY = canvasSize.height / source.height;
+  const left = clamp(Math.floor((area.x - source.x) * scaleX), 0, canvasSize.width);
+  const top = clamp(Math.floor((area.y - source.y) * scaleY), 0, canvasSize.height);
+  const right = clamp(Math.ceil((area.x + area.width - source.x) * scaleX), 0, canvasSize.width);
+  const bottom = clamp(Math.ceil((area.y + area.height - source.y) * scaleY), 0, canvasSize.height);
+
+  if (right <= left || bottom <= top) {
+    return undefined;
+  }
+
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  };
+};
+
+// Where an area of the canvas appears inside the canvas element, in CSS pixels. The element can be
+// larger than the drawn image (object-fit: contain letterboxes it), so outlines drawn over the canvas
+// must follow the drawn image, the same way getCanvasPointFromClientPoint does.
+export const getOverlayRectangle = (area: Area, canvasSize: Size, elementBox: Rectangle): Rectangle => {
+  const image = getContainedRectangle(elementBox, canvasSize);
+  const scale = image.width / canvasSize.width;
+
+  return {
+    left: image.left + (area.x * scale),
+    top: image.top + (area.y * scale),
+    width: area.width * scale,
+    height: area.height * scale,
+  };
+};
