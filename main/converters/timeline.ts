@@ -1,8 +1,9 @@
 import path from 'node:path';
 import tempy from 'tempy';
 import PCancelable from 'p-cancelable';
-import type {TimelineClip} from '../common/types';
+import type {TimelineClip, VideoRedaction} from '../common/types';
 import {convert} from './process';
+import {getRedactionFilters, videoEncodingArgs} from './redaction';
 
 const atempo = (speed: number) => {
   const filters: string[] = [];
@@ -25,11 +26,13 @@ const atempo = (speed: number) => {
 export const renderTimeline = PCancelable.fn(async ({
   inputPath,
   clips,
+  redactions = [],
   hasAudio,
   onProgress,
 }: {
   inputPath: string;
   clips: TimelineClip[];
+  redactions?: VideoRedaction[];
   hasAudio: boolean;
   onProgress: (progress: number, estimate?: string) => void;
 }, onCancel: PCancelable.OnCancelFunction) => {
@@ -38,11 +41,22 @@ export const renderTimeline = PCancelable.fn(async ({
   const videoInputs: string[] = [];
   const audioInputs: string[] = [];
   let outputDuration = 0;
+  let clipSources = clips.map(() => '0:v');
+
+  // Redact once, before the clips are cut, then hand each clip its own copy of the redacted video.
+  if (redactions.length > 0) {
+    filters.push(...getRedactionFilters(redactions, '0:v', 'redacted'));
+    clipSources = clips.length === 1 ? ['redacted'] : clips.map((_clip, index) => `source${index}`);
+
+    if (clips.length > 1) {
+      filters.push(`[redacted]split=${clips.length}${clipSources.map(label => `[${label}]`).join('')}`);
+    }
+  }
 
   for (const [index, clip] of clips.entries()) {
     outputDuration += Math.max(0.001, clip.endTime - clip.startTime) / clip.speed;
 
-    filters.push(`[0:v]trim=start=${clip.startTime}:end=${clip.endTime},fps=60,setpts=N/(60*TB*${clip.speed}),fps=60[v${index}]`);
+    filters.push(`[${clipSources[index]}]trim=start=${clip.startTime}:end=${clip.endTime},fps=60,setpts=N/(60*TB*${clip.speed}),fps=60[v${index}]`);
     if (hasAudio) {
       filters.push(`[0:a]atrim=start=${clip.startTime}:end=${clip.endTime},asetpts=PTS-STARTPTS,${atempo(clip.speed)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a${index}]`);
     }
@@ -72,12 +86,7 @@ export const renderTimeline = PCancelable.fn(async ({
     // Replaces -vsync 0, which newer ffmpeg versions removed. Needs ffmpeg 5.1 or newer.
     '-fps_mode',
     'passthrough',
-    '-c:v',
-    'libx264',
-    '-preset',
-    'veryfast',
-    '-crf',
-    '18',
+    ...videoEncodingArgs,
     ...(hasAudio ? ['-c:a', 'aac'] : []),
     ...(hasAudio ? ['-shortest'] : []),
     '-t',

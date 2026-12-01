@@ -11,6 +11,7 @@ import type {Video} from './video';
 import {convertTo} from './converters';
 import {notify} from './utils/notifications';
 import {renderTimeline} from './converters/timeline';
+import {renderRedactions} from './converters/redaction';
 import {copyFilesToClipboard} from './utils/clipboard';
 
 // A conversion object describes the process of converting a video or recording
@@ -140,18 +141,31 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
       let inputPath = this.video.filePath;
       let startTime = initialStartTime;
       let endTime = initialEndTime;
+      const redactions = this.options.redactions ?? [];
+      const hasAudio = Boolean(this.options.hasAudio && !this.options.shouldMute);
 
       if (this.options.clips?.length) {
         const timelineProcess = renderTimeline({
           inputPath,
           clips: this.options.clips,
-          hasAudio: Boolean(this.options.hasAudio && !this.options.shouldMute),
+          redactions,
+          hasAudio,
           onProgress: (progress, estimate) => this.onConversionProgress('Applying edits', progress, estimate),
         });
         onCancel(() => timelineProcess.cancel());
         inputPath = await timelineProcess;
         startTime = 0;
         endTime = getTimelineDuration(this.options.clips);
+      } else if (redactions.length > 0) {
+        const redactionProcess = renderRedactions({
+          inputPath,
+          redactions,
+          hasAudio,
+          duration: initialEndTime,
+          onProgress: (progress, estimate) => this.onConversionProgress('Hiding areas', progress, estimate),
+        });
+        onCancel(() => redactionProcess.cancel());
+        inputPath = await redactionProcess;
       }
 
       const conversionProcess = convertTo(

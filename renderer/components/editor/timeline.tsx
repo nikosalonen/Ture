@@ -13,11 +13,14 @@ import {
 import TimelineContainer from './timeline-container';
 import VideoTimeContainer from './video-time-container';
 import VideoControlsContainer from './video-controls-container';
+import RedactionContainer from './redaction-container';
+import RedactionControls from './redaction-controls';
 
 const Timeline = () => {
   const {duration} = VideoTimeContainer.useContainer();
   const {isPaused, pause, play} = VideoControlsContainer.useContainer();
   const {clips, selectedClip, activeClip, timelineTime, select, seek, split, remove, updateSelected, updateClip} = TimelineContainer.useContainer();
+  const {isRedacting} = RedactionContainer.useContainer();
   const trackRef = useRef<HTMLDivElement>(null);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [trimTarget, setTrimTarget] = useState<{clipId: string; edge: TrimEdge}>();
@@ -168,7 +171,9 @@ const Timeline = () => {
         </button>
         <button type='button' title='Split at playhead' onClick={split}>Split</button>
         <button type='button' disabled={clips.length <= 1} title='Delete (⌫)' onClick={remove}>Delete</button>
-        <span className='hint'>Select a clip, then adjust it before export</span>
+        <span className='divider'/>
+        <RedactionControls/>
+        <span className='hint'>{isRedacting ? 'Drag on the video to hide an area in every frame' : 'Select a clip, then adjust it before export'}</span>
       </div>
       <div
         ref={trackRef}
@@ -306,6 +311,13 @@ const Timeline = () => {
 
         .toolbar button:disabled {
           opacity: 0.4;
+        }
+
+        .divider {
+          align-self: stretch;
+          background: rgba(255, 255, 255, 0.12);
+          margin: 2px 2px;
+          width: 1px;
         }
 
         .hint {

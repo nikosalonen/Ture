@@ -1,4 +1,4 @@
-import {useRef, useEffect} from 'react';
+import {useRef, useEffect, useState} from 'react';
 import useEditorWindowState from 'hooks/editor/use-editor-window-state';
 import {ipcRenderer as ipc} from '../../utils/ipc';
 import {popupMenu} from '../../utils/menu-actions';
@@ -6,6 +6,8 @@ import VideoTimeContainer from './video-time-container';
 import VideoMetadataContainer from './video-metadata-container';
 import VideoControlsContainer from './video-controls-container';
 import TimelineContainer from './timeline-container';
+import RedactionContainer from './redaction-container';
+import RedactionOverlay from './redaction-overlay';
 
 const getVideoProps = (propsArray: Array<React.DetailedHTMLProps<React.VideoHTMLAttributes<HTMLVideoElement>, HTMLVideoElement>>) => {
   const handlers = new Map();
@@ -29,6 +31,7 @@ const getVideoProps = (propsArray: Array<React.DetailedHTMLProps<React.VideoHTML
 
 const Video = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement>();
   const {filePath} = useEditorWindowState();
   const src = `file://${filePath}`;
 
@@ -36,11 +39,13 @@ const Video = () => {
   const videoMetadataContainer = VideoMetadataContainer.useContainer();
   const videoControlsContainer = VideoControlsContainer.useContainer();
   const {activeClip} = TimelineContainer.useContainer();
+  const {getVideoRedactions} = RedactionContainer.useContainer();
 
   useEffect(() => {
     videoTimeContainer.setVideoRef(videoRef.current);
     videoMetadataContainer.setVideoRef(videoRef.current);
     videoControlsContainer.setVideoRef(videoRef.current);
+    setVideoElement(videoRef.current ?? undefined);
   }, []);
 
   useEffect(() => {
@@ -71,7 +76,7 @@ const Video = () => {
     await popupMenu([{
       label: 'Snapshot',
       click() {
-        ipc.callMain('save-snapshot', video.currentTime);
+        ipc.callMain('save-snapshot', {time: video.currentTime, redactions: getVideoRedactions()});
       },
     }]);
 
@@ -83,6 +88,7 @@ const Video = () => {
   return (
     <div className='video-frame' onContextMenu={onContextMenu}>
       <video ref={videoRef} preload='auto' src={src} {...videoProps}/>
+      <RedactionOverlay video={videoElement}/>
       <style jsx>{`
         .video-frame {
           flex: 1;
@@ -92,6 +98,7 @@ const Video = () => {
           align-items: center;
           justify-content: center;
           overflow: hidden;
+          position: relative;
           background: #000;
         }
 

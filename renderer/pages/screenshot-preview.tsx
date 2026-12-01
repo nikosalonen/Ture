@@ -18,7 +18,7 @@ import {
   getOverlayRectangle,
   type Rectangle,
 } from '../../main/common/screenshot-canvas';
-import {drawRedaction, type RedactionMode} from '../utils/redaction';
+import {drawRedaction, redactionModes, type RedactionMode} from '../utils/redaction';
 
 type ScreenshotState = {
   filePath: string;
@@ -58,12 +58,6 @@ const formatOptions: Array<{label: string; value: ImageFormat}> = [
   {label: 'PNG', value: 'png'},
   {label: 'JPEG', value: 'jpeg'},
   {label: 'WebP', value: 'webp'},
-];
-
-const redactionModes: Array<{label: string; title: string; value: RedactionMode}> = [
-  {label: 'Pixelate', title: 'Hide the area behind large pixels', value: 'pixelate'},
-  {label: 'Blur', title: 'Hide the area behind a blur', value: 'blur'},
-  {label: 'Black box', title: 'Cover the area with solid black, the safest choice for passwords and keys', value: 'box'},
 ];
 
 const colors = ['#ffffff', '#ff5f57', '#ffbd2e', '#28c840', '#5aa9ff', '#ad7cff'];

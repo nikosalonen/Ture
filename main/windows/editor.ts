@@ -1,6 +1,6 @@
 import {app, BrowserWindow, dialog} from 'electron';
 import fs from 'node:fs';
-import type {EditorWindowState} from '../common/types';
+import type {EditorWindowState, VideoRedaction} from '../common/types';
 import type {Video} from '../video';
 import {MenuItemId} from '../menus/utils';
 import {saveSnapshot} from '../utils/image-preview';
@@ -106,8 +106,8 @@ const open = async (video: Video) => {
     editors.delete(video.filePath);
   });
 
-  editorKapWindow.answerRenderer('save-snapshot', (time: number) => {
-    saveSnapshot(video, time);
+  editorKapWindow.answerRenderer('save-snapshot', ({time, redactions}: {time: number; redactions: VideoRedaction[]}) => {
+    saveSnapshot(video, time, redactions);
   });
 };
 

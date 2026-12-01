@@ -8,9 +8,11 @@ import VideoTimeContainer from '../components/editor/video-time-container';
 import VideoControlsContainer from '../components/editor/video-controls-container';
 import OptionsContainer from '../components/editor/options-container';
 import TimelineContainer from '../components/editor/timeline-container';
+import RedactionContainer from '../components/editor/redaction-container';
 
 const ContainerProvider = combineUnstatedContainers([
   TimelineContainer,
+  RedactionContainer,
   OptionsContainer,
   VideoMetadataContainer,
   VideoTimeContainer,

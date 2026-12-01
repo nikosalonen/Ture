@@ -4,6 +4,7 @@ import useSharePlugins from 'hooks/editor/use-share-plugins';
 import useEditorOptions from 'hooks/editor/use-editor-options';
 import {useState} from 'react';
 import TimelineContainer from '../timeline-container';
+import RedactionContainer from '../redaction-container';
 import VideoMetadataContainer from '../video-metadata-container';
 import VideoControlsContainer from '../video-controls-container';
 import VideoTimeContainer from '../video-time-container';
@@ -132,6 +133,7 @@ const ConvertButton = () => {
   const {isMuted} = VideoControlsContainer.useContainer();
   const {hasAudio} = VideoMetadataContainer.useContainer();
   const {clips, isEdited} = TimelineContainer.useContainer();
+  const {redactions, getVideoRedactions} = RedactionContainer.useContainer();
   const {updatePluginUsage} = useEditorOptions();
   const [isStarting, setIsStarting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -159,6 +161,7 @@ const ConvertButton = () => {
           shouldMute: isMuted,
           hasAudio,
           clips: isEdited ? clips : undefined,
+          redactions: redactions.length > 0 ? getVideoRedactions() : undefined,
           shouldCrop,
           editService: options.editPlugin
             ? {
