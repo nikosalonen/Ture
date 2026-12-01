@@ -57,14 +57,24 @@ const pixelate = (context: CanvasRenderingContext2D, area: Area, blockSize: numb
   context.putImageData(image, area.x, area.y);
 };
 
-// Blurs only the pixels inside the area. The edge pixels are stretched into a margin first,
-// so the blur doesn't fade to transparent at the canvas edges or pull in pixels from outside.
+const fillBox = (context: CanvasRenderingContext2D, area: Area) => {
+  context.save();
+  context.fillStyle = '#000';
+  context.fillRect(area.x, area.y, area.width, area.height);
+  context.restore();
+};
+
+// Blurs only the pixels inside the area. The area's edge pixels are stretched into a margin first,
+// so the blur doesn't fade to transparent at the area's edges or pull in pixels from outside it.
 const blur = (context: CanvasRenderingContext2D, area: Area, radius: number) => {
   const margin = Math.ceil(radius * 3);
   const {x, y, width, height} = area;
   const padded = createCanvas(width + (margin * 2), height + (margin * 2));
   const paddedContext = padded.getContext('2d');
   if (!paddedContext) {
+    // Never leave an area the user asked to hide visible.
+    console.error('Could not blur a redacted area, so it is covered with black instead:', area);
+    fillBox(context, area);
     return;
   }
 
@@ -92,15 +102,11 @@ const blur = (context: CanvasRenderingContext2D, area: Area, radius: number) => 
   context.beginPath();
   context.rect(x, y, width, height);
   context.clip();
+  // Clear first. The blurred copy is partly transparent wherever the capture is (window shadows,
+  // translucent windows), and drawing it over the original would let the sharp pixels show through.
+  context.clearRect(x, y, width, height);
   context.filter = `blur(${radius}px)`;
   context.drawImage(padded, x - margin, y - margin);
-  context.restore();
-};
-
-const fillBox = (context: CanvasRenderingContext2D, area: Area) => {
-  context.save();
-  context.fillStyle = '#000';
-  context.fillRect(area.x, area.y, area.width, area.height);
   context.restore();
 };
 

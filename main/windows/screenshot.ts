@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer';
 import {dialog, nativeImage, shell} from 'electron';
 import fs from 'node:fs';
-import {copyImageToClipboard} from '../utils/clipboard';
+import {copyImageToClipboard, replaceScreenshotOnClipboard} from '../utils/clipboard';
 import KapWindow from './kap-window';
 
 type ScreenshotState = {
@@ -17,7 +17,8 @@ type ScreenshotSaveResult = {
   filePath?: string;
 };
 
-const open = async (filePath: string) => {
+// `screenshotId` tags every clipboard copy of this screenshot, so the editor can tell whether one is still there.
+const open = async (filePath: string, screenshotId: string) => {
   const kapWindow = new KapWindow<ScreenshotState>({
     title: 'Screenshot',
     width: 1100,
@@ -32,7 +33,13 @@ const open = async (filePath: string) => {
   });
 
   kapWindow.answerRenderer('screenshot-copy-clipboard', async ({dataUrl}: ScreenshotExport) => {
-    await copyImageToClipboard(nativeImage.createFromDataURL(dataUrl));
+    await copyImageToClipboard(nativeImage.createFromDataURL(dataUrl), screenshotId);
+  });
+
+  // The capture went to the clipboard unedited. When the redactions change, replace it with the edited image,
+  // so pasting never shows a hidden area. Leave the clipboard alone if something else was copied since.
+  kapWindow.answerRenderer('screenshot-update-clipboard', async ({dataUrl}: {dataUrl: string}) => {
+    await replaceScreenshotOnClipboard(nativeImage.createFromDataURL(dataUrl), screenshotId);
   });
 
   kapWindow.answerRenderer('screenshot-save', async ({dataUrl, format}: ScreenshotExport): Promise<ScreenshotSaveResult> => {
