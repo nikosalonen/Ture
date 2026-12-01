@@ -25,10 +25,11 @@ const deleteCapture = async (filePath: string) => {
 
 const openEditor = async (filePath: string) => {
   const screenshotId = randomUUID();
-  const initialCopy = copyImageToClipboard(nativeImage.createFromPath(filePath), screenshotId).catch((error: unknown) => {
+  // Clipboard work runs in one queue, so the editor's clipboard updates wait for this copy.
+  copyImageToClipboard(nativeImage.createFromPath(filePath), screenshotId).catch((error: unknown) => {
     console.error('Could not copy the screenshot to the clipboard:', error);
   });
-  const kapWindow = await openScreenshotPreview(filePath, {screenshotId, initialCopy});
+  const kapWindow = await openScreenshotPreview(filePath, screenshotId);
   kapWindow.browserWindow.once('closed', () => {
     void deleteCapture(filePath);
   });

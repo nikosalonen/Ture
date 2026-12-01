@@ -1,69 +1,110 @@
 import {Buffer} from 'node:buffer';
 import ava from 'ava';
 import sinon from 'sinon';
-import {clipboardHoldsScreenshot, copyFilesToClipboard, copyImageToClipboard} from '../main/utils/clipboard';
+import {
+  clipboardHoldsScreenshot,
+  copyFilesToClipboard,
+  copyImageToClipboard,
+  replaceScreenshotOnClipboard,
+} from '../main/utils/clipboard';
 
 const test = ava.serial;
 
 // The test mock from test/mocks/electron.ts, typed loosely so tests can swap its fakes.
 const electron: any = require('electron');
 
-const writtenItem = () => {
-  const [items] = electron.clipboard.write.lastCall.args;
-  return items[0].items;
-};
+type ClipboardContents = Record<string, Blob | string>;
 
+let clipboardContents: ClipboardContents;
+
+// An in-memory clipboard. A read sees the clipboard as it was when the read started and finishes a moment
+// later, like the real asynchronous API, so other clipboard work can run in between.
 test.beforeEach(() => {
-  electron.clipboard.write = sinon.fake.resolves(undefined);
+  clipboardContents = {};
+  electron.clipboard.write = sinon.fake(async ([item]: [{items: ClipboardContents}]) => {
+    clipboardContents = item.items;
+  });
+  electron.clipboard.read = sinon.fake(async () => {
+    const contents = clipboardContents;
+    await new Promise(resolve => {
+      setImmediate(resolve);
+    });
+    return [{
+      types: Object.keys(contents),
+      async getType(type: string) {
+        const value = contents[type];
+        return typeof value === 'string' ? new Blob([value]) : value;
+      },
+    }];
+  });
 });
+
+// eslint-disable-next-line @typescript-eslint/naming-convention -- the NativeImage method name
+const fakeImage = (...bytes: number[]) => ({toPNG: () => Buffer.from(bytes)}) as any;
+const image = fakeImage(0x89, 0x50, 0x4E, 0x47);
+const editedImage = fakeImage(0x89, 0x50, 0x4E, 0x47, 0x01);
+
+const clipboardPng = async () => {
+  const blob = clipboardContents['image/png'] as Blob;
+  return Buffer.from(await blob.arrayBuffer());
+};
 
 test('copying files puts file URLs on the clipboard', async t => {
   await copyFilesToClipboard(['/Users/me/Kap Recording.gif', '/tmp/second.mp4']);
 
-  t.deepEqual(writtenItem(), {
+  t.deepEqual(clipboardContents, {
     'text/uri-list': 'file:///Users/me/Kap%20Recording.gif\r\nfile:///tmp/second.mp4',
   });
 });
 
 test('copying an image puts its PNG data on the clipboard', async t => {
-  const png = Buffer.from([0x89, 0x50, 0x4E, 0x47]);
+  await copyImageToClipboard(image);
 
-  // eslint-disable-next-line @typescript-eslint/naming-convention -- the NativeImage method name
-  await copyImageToClipboard({toPNG: () => png} as any);
-
-  const blob = writtenItem()['image/png'];
-  t.is(blob.type, 'image/png');
-  t.deepEqual(Buffer.from(await blob.arrayBuffer()), png);
+  t.is((clipboardContents['image/png'] as Blob).type, 'image/png');
+  t.deepEqual(await clipboardPng(), image.toPNG());
 });
-
-// eslint-disable-next-line @typescript-eslint/naming-convention -- the NativeImage method name
-const image = {toPNG: () => Buffer.from([0x89, 0x50, 0x4E, 0x47])} as any;
-
-// Makes clipboard.read return what the last write put on the clipboard.
-const readBackLastWrite = () => {
-  const written: Record<string, Blob | string> = writtenItem();
-  electron.clipboard.read = sinon.fake.resolves([{
-    types: Object.keys(written),
-    async getType(type: string) {
-      const value = written[type];
-      return typeof value === 'string' ? new Blob([value]) : value;
-    },
-  }]);
-};
 
 test('a tagged screenshot copy is recognized until something else is copied', async t => {
   await copyImageToClipboard(image, 'screenshot-1');
-  readBackLastWrite();
   t.true(await clipboardHoldsScreenshot('screenshot-1'));
   t.false(await clipboardHoldsScreenshot('screenshot-2'));
 
   await copyFilesToClipboard(['/tmp/other.png']);
-  readBackLastWrite();
   t.false(await clipboardHoldsScreenshot('screenshot-1'));
 });
 
 test('an untagged image copy is not taken for a screenshot', async t => {
   await copyImageToClipboard(image);
-  readBackLastWrite();
   t.false(await clipboardHoldsScreenshot('screenshot-1'));
+});
+
+test('replacing a screenshot updates its copy but leaves anything copied since', async t => {
+  await copyImageToClipboard(image, 'screenshot-1');
+  t.true(await replaceScreenshotOnClipboard(editedImage, 'screenshot-1'));
+  t.deepEqual(await clipboardPng(), editedImage.toPNG());
+  t.true(await clipboardHoldsScreenshot('screenshot-1'));
+
+  await copyFilesToClipboard(['/tmp/other.png']);
+  t.false(await replaceScreenshotOnClipboard(editedImage, 'screenshot-1'));
+  t.deepEqual(Object.keys(clipboardContents), ['text/uri-list']);
+});
+
+test('replacing a screenshot cannot overwrite a newer capture copied while it checks', async t => {
+  await copyImageToClipboard(image, 'older');
+
+  // Started together, as when an older editor updates the clipboard just as a new capture is copied.
+  const update = replaceScreenshotOnClipboard(editedImage, 'older');
+  const newCapture = copyImageToClipboard(image, 'newer');
+  await Promise.all([update, newCapture]);
+
+  t.true(await clipboardHoldsScreenshot('newer'));
+});
+
+test('a failed clipboard write does not block later ones', async t => {
+  electron.clipboard.write = sinon.fake.rejects(new Error('Pasteboard unavailable'));
+  await t.throwsAsync(copyImageToClipboard(image), {message: 'Pasteboard unavailable'});
+
+  electron.clipboard.write = sinon.fake.resolves(undefined);
+  await copyImageToClipboard(image);
+  t.true(electron.clipboard.write.calledOnce);
 });
