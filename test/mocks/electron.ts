@@ -73,6 +73,7 @@ export const shell = {
 export const clipboard = {
   writeText: sinon.fake.resolves(undefined),
   write: sinon.fake.resolves(undefined),
+  read: sinon.fake.resolves([]),
 };
 
 export class ClipboardItem {

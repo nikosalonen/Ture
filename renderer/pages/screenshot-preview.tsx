@@ -35,12 +35,15 @@ type CropHistoryEntry = {crop?: Crop; offset: Point};
 type EditSnapshot = {crop?: Crop; cropHistory: CropHistoryEntry[]; strokes: Stroke[]; redactions: Redaction[]};
 type ExportNotice = ({
   action: 'copy';
+  thumbnail: string;
 } | {
   action: 'save';
   filePath: string;
+  thumbnail: string;
+} | {
+  action: 'error';
 }) & {
   message: string;
-  thumbnail: string;
   title: string;
 };
 type ScreenshotExport = {
@@ -187,6 +190,38 @@ const RedactionOptions = ({mode, strength, canClear, onModeChange, onStrengthCha
   </div>
 );
 
+// Styled by the .export-completion rules in ScreenshotPreview's global styles.
+const ExportCompletion = ({notice, onCopy, onDone}: {
+  notice: ExportNotice;
+  onCopy: () => Promise<void>;
+  onDone: () => void;
+}) => {
+  const isError = notice.action === 'error';
+
+  return (
+    <aside className='export-completion' aria-live={isError ? 'assertive' : 'polite'}>
+      {notice.action !== 'error' && (
+        <div className='completion-thumbnail'>
+          <img src={notice.thumbnail} alt=''/>
+        </div>
+      )}
+      <div className='completion-details'>
+        <div className='completion-title' title={notice.title}>{notice.title}</div>
+        <div className={isError ? 'completion-message error' : 'completion-message'}>{notice.message}</div>
+        <div className='completion-actions'>
+          {notice.action === 'save' && (
+            <>
+              <button type='button' onClick={onCopy}>Copy</button>
+              <button type='button' onClick={async () => ipc.callMain('screenshot-show-in-folder', {filePath: notice.filePath})}>Show in Finder</button>
+            </>
+          )}
+          <button type='button' onClick={onDone}>Done</button>
+        </div>
+      </div>
+    </aside>
+  );
+};
+
 const ScreenshotPreview = () => {
   const state = useWindowState<ScreenshotState>();
   useShowWindow(true);
@@ -266,7 +301,7 @@ const ScreenshotPreview = () => {
     context.drawImage(image, source.x, source.y, source.width, source.height, 0, 0, canvas.width, canvas.height);
     context.filter = 'none';
 
-    // Redactions go under the markup, so arrows and circles drawn over a hidden area stay visible.
+    // Redactions are drawn before the strokes, so a stroke drawn over a hidden area stays visible.
     const canvasPixelsPerImagePixel = canvas.width / source.width;
     for (const redaction of draftRedaction ? [...redactions, draftRedaction] : redactions) {
       const area = getCanvasAreaFromImageArea(redaction, source, {width: canvas.width, height: canvas.height});
@@ -446,7 +481,7 @@ const ScreenshotPreview = () => {
     })));
   };
 
-  const renderOutput = useCallback(() => {
+  const renderOutput = useCallback((outputFormat: ImageFormat) => {
     const source = canvasRef.current;
     if (!source) {
       return;
@@ -457,18 +492,29 @@ const ScreenshotPreview = () => {
     output.height = source.height;
     output.getContext('2d')?.drawImage(source, 0, 0);
 
-    const mime = format === 'jpeg' ? 'image/jpeg' : `image/${format}`;
-    return output.toDataURL(mime, format === 'jpeg' ? 0.92 : undefined);
-  }, [format]);
+    const mime = outputFormat === 'jpeg' ? 'image/jpeg' : `image/${outputFormat}`;
+    return output.toDataURL(mime, outputFormat === 'jpeg' ? 0.92 : undefined);
+  }, []);
 
   const exportImage = useCallback(async (action: 'copy' | 'save') => {
-    const dataUrl = renderOutput();
+    const dataUrl = renderOutput(format);
     if (!dataUrl) {
       return;
     }
 
     if (action === 'copy') {
-      await ipc.callMain('screenshot-copy-clipboard', {dataUrl, format});
+      try {
+        await ipc.callMain('screenshot-copy-clipboard', {dataUrl, format});
+      } catch (error) {
+        console.error('Could not copy the screenshot:', error);
+        setExportNotice({
+          action: 'error',
+          message: 'The clipboard may still hold the unedited screenshot. Copy again before you paste.',
+          title: 'Could not copy the screenshot',
+        });
+        return;
+      }
+
       setExportNotice({
         action,
         message: `${format.toUpperCase()} image ready to paste`,
@@ -478,7 +524,19 @@ const ScreenshotPreview = () => {
       return;
     }
 
-    const result = await ipc.callMain<ScreenshotExport, ScreenshotSaveResult>('screenshot-save', {dataUrl, format});
+    let result: ScreenshotSaveResult;
+    try {
+      result = await ipc.callMain<ScreenshotExport, ScreenshotSaveResult>('screenshot-save', {dataUrl, format});
+    } catch (error) {
+      console.error('Could not save the screenshot:', error);
+      setExportNotice({
+        action: 'error',
+        message: 'Try again, or choose another folder.',
+        title: 'Could not save the screenshot',
+      });
+      return;
+    }
+
     if (!result.filePath) {
       return;
     }
@@ -491,6 +549,32 @@ const ScreenshotPreview = () => {
       title: getFileName(result.filePath),
     });
   }, [format, renderOutput]);
+
+  // The capture went to the clipboard unedited. When the redactions change, main replaces that copy with
+  // the edited image, unless something else was copied since. This effect comes after the one that draws
+  // the canvas, so React runs it after the redrawn canvas is ready.
+  const redactionsKey = JSON.stringify(redactions);
+  const clipboardRedactionsKeyRef = useRef(redactionsKey);
+  useEffect(() => {
+    if (redactionsKey === clipboardRedactionsKeyRef.current) {
+      return;
+    }
+
+    clipboardRedactionsKeyRef.current = redactionsKey;
+    const dataUrl = renderOutput('png');
+    if (!dataUrl) {
+      return;
+    }
+
+    ipc.callMain('screenshot-update-clipboard', {dataUrl}).catch((error: unknown) => {
+      console.error('Could not update the clipboard after a redaction:', error);
+      setExportNotice({
+        action: 'error',
+        message: 'It may still hold the screenshot without your redactions. Copy again before you paste.',
+        title: 'Could not update the clipboard',
+      });
+    });
+  }, [redactionsKey, renderOutput]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -667,24 +751,11 @@ const ScreenshotPreview = () => {
       </footer>
 
       {exportNotice && (
-        <aside className='export-completion' aria-live='polite'>
-          <div className='completion-thumbnail'>
-            <img src={exportNotice.thumbnail} alt=''/>
-          </div>
-          <div className='completion-details'>
-            <div className='completion-title' title={exportNotice.title}>{exportNotice.title}</div>
-            <div className='completion-message'>{exportNotice.message}</div>
-            <div className='completion-actions'>
-              {exportNotice.action === 'save' && (
-                <>
-                  <button type='button' onClick={async () => exportImage('copy')}>Copy</button>
-                  <button type='button' onClick={async () => ipc.callMain('screenshot-show-in-folder', {filePath: exportNotice.filePath})}>Show in Finder</button>
-                </>
-              )}
-              <button type='button' onClick={() => setExportNotice(undefined)}>Done</button>
-            </div>
-          </div>
-        </aside>
+        <ExportCompletion
+          notice={exportNotice}
+          onCopy={async () => exportImage('copy')}
+          onDone={() => setExportNotice(undefined)}
+        />
       )}
 
       <style jsx global>{`
@@ -1024,6 +1095,10 @@ const ScreenshotPreview = () => {
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
+        }
+
+        .completion-message.error {
+          white-space: normal;
         }
 
         .completion-actions {

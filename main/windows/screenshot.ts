@@ -1,11 +1,18 @@
 import {Buffer} from 'node:buffer';
 import {dialog, nativeImage, shell} from 'electron';
 import fs from 'node:fs';
-import {copyImageToClipboard} from '../utils/clipboard';
+import {clipboardHoldsScreenshot, copyImageToClipboard} from '../utils/clipboard';
 import KapWindow from './kap-window';
 
 type ScreenshotState = {
   filePath: string;
+};
+
+type ScreenshotClipboard = {
+  // Tags every clipboard copy of this screenshot, so the editor can tell whether one is still there.
+  screenshotId: string;
+  // The unedited copy made right after the capture. Clipboard work in the editor waits for it.
+  initialCopy: Promise<void>;
 };
 
 type ScreenshotExport = {
@@ -17,7 +24,7 @@ type ScreenshotSaveResult = {
   filePath?: string;
 };
 
-const open = async (filePath: string) => {
+const open = async (filePath: string, {screenshotId, initialCopy}: ScreenshotClipboard) => {
   const kapWindow = new KapWindow<ScreenshotState>({
     title: 'Screenshot',
     width: 1100,
@@ -31,9 +38,25 @@ const open = async (filePath: string) => {
     initialState: {filePath},
   });
 
-  kapWindow.answerRenderer('screenshot-copy-clipboard', async ({dataUrl}: ScreenshotExport) => {
-    await copyImageToClipboard(nativeImage.createFromDataURL(dataUrl));
-  });
+  // Runs clipboard work one step at a time, so checking the clipboard and writing to it can't interleave.
+  let clipboardQueue: Promise<unknown> = initialCopy;
+  const queueClipboardWork = async (work: () => Promise<void>) => {
+    const result = clipboardQueue.then(work);
+    clipboardQueue = result.catch(() => undefined);
+    return result;
+  };
+
+  kapWindow.answerRenderer('screenshot-copy-clipboard', async ({dataUrl}: ScreenshotExport) => queueClipboardWork(async () => {
+    await copyImageToClipboard(nativeImage.createFromDataURL(dataUrl), screenshotId);
+  }));
+
+  // The capture went to the clipboard unedited. When the redactions change, replace it with the edited image,
+  // so pasting never shows a hidden area. Leave the clipboard alone if something else was copied since.
+  kapWindow.answerRenderer('screenshot-update-clipboard', async ({dataUrl}: {dataUrl: string}) => queueClipboardWork(async () => {
+    if (await clipboardHoldsScreenshot(screenshotId)) {
+      await copyImageToClipboard(nativeImage.createFromDataURL(dataUrl), screenshotId);
+    }
+  }));
 
   kapWindow.answerRenderer('screenshot-save', async ({dataUrl, format}: ScreenshotExport): Promise<ScreenshotSaveResult> => {
     const extension = format === 'jpeg' ? 'jpg' : format;
