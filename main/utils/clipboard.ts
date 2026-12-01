@@ -59,6 +59,8 @@ export const replaceScreenshotOnClipboard = async (image: NativeImage, screensho
   },
 );
 
+export const copyTextToClipboard = async (text: string) => queueClipboardWork(async () => clipboard.writeText(text));
+
 // On macOS, text/uri-list becomes real file references, so Finder and other apps paste the files themselves.
 export const copyFilesToClipboard = async (filePaths: string[]) => queueClipboardWork(async () => clipboard.write([
   new ClipboardItem({'text/uri-list': filePaths.map(filePath => pathToFileURL(filePath).href).join('\r\n')}),

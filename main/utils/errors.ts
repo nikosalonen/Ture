@@ -1,10 +1,11 @@
 import process from 'node:process';
 import path from 'node:path';
-import {clipboard, app} from 'electron';
+import {app} from 'electron';
 import ensureError from 'ensure-error';
 import cleanStack from 'clean-stack';
 import {windowManager} from '../windows/manager';
 import type {InstalledPlugin} from '../plugins/plugin';
+import {copyTextToClipboard} from './clipboard';
 import macosRelease from './macos-release';
 import {openNewGitHubIssue} from './github-issue';
 
@@ -68,7 +69,9 @@ export const showError = async (
     {
       label: 'Copy Error',
       action() {
-        clipboard.writeText(`${title}\n${detail}`);
+        copyTextToClipboard(`${title}\n${detail}`).catch((copyError: unknown) => {
+          console.error('Could not copy to the clipboard:', copyError);
+        });
       },
     },
   ];

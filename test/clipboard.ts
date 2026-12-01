@@ -5,6 +5,7 @@ import {
   clipboardHoldsScreenshot,
   copyFilesToClipboard,
   copyImageToClipboard,
+  copyTextToClipboard,
   replaceScreenshotOnClipboard,
 } from '../main/utils/clipboard';
 
@@ -23,6 +24,9 @@ test.beforeEach(() => {
   clipboardContents = {};
   electron.clipboard.write = sinon.fake(async ([item]: [{items: ClipboardContents}]) => {
     clipboardContents = item.items;
+  });
+  electron.clipboard.writeText = sinon.fake(async (text: string) => {
+    clipboardContents = {'text/plain': text};
   });
   electron.clipboard.read = sinon.fake(async () => {
     const contents = clipboardContents;
@@ -98,6 +102,17 @@ test('replacing a screenshot cannot overwrite a newer capture copied while it ch
   await Promise.all([update, newCapture]);
 
   t.true(await clipboardHoldsScreenshot('newer'));
+});
+
+test('replacing a screenshot cannot overwrite text copied in the app while it checks', async t => {
+  await copyImageToClipboard(image, 'screenshot-1');
+
+  // Started together, as when Copy Error is clicked just as the editor updates the clipboard.
+  const update = replaceScreenshotOnClipboard(editedImage, 'screenshot-1');
+  const textCopy = copyTextToClipboard('Error details');
+  await Promise.all([update, textCopy]);
+
+  t.deepEqual(clipboardContents, {'text/plain': 'Error details'});
 });
 
 test('a failed clipboard write does not block later ones', async t => {

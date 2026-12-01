@@ -62,6 +62,7 @@ export const captureScreenshot = (bounds?: {x: number; y: number; width: number;
 
     openEditor(filePath).catch((error: unknown) => {
       console.error('Could not open the screenshot editor:', error);
+      void deleteCapture(filePath);
     });
   });
 };

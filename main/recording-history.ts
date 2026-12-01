@@ -1,7 +1,7 @@
 /* eslint-disable @stylistic/array-element-newline -- each ffmpeg flag stays on one line with its value */
 'use strict';
 
-import {shell, clipboard} from 'electron';
+import {shell} from 'electron';
 import fs from 'node:fs';
 import Store from 'electron-store';
 import {execa} from 'execa';
@@ -9,6 +9,7 @@ import tempy from 'tempy';
 import type {Except} from 'type-fest';
 import {windowManager} from './windows/manager';
 import {plugins} from './plugins';
+import {copyTextToClipboard} from './utils/clipboard';
 import {generateTimestampedName} from './utils/timestamped-name';
 import {Video} from './video';
 import type {ApertureOptions} from './common/types';
@@ -233,7 +234,9 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
       {
         label: 'Copy Error',
         action() {
-          clipboard.writeText(error);
+          copyTextToClipboard(error).catch((copyError: unknown) => {
+            console.error('Could not copy to the clipboard:', copyError);
+          });
         },
       },
       {
@@ -295,7 +298,9 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
           {
             label: 'Copy Error',
             action() {
-              clipboard.writeText(error);
+              copyTextToClipboard(error).catch((copyError: unknown) => {
+                console.error('Could not copy to the clipboard:', copyError);
+              });
             },
           },
           {

@@ -1,7 +1,8 @@
-import {app, clipboard} from 'electron';
+import {app} from 'electron';
 import type Store from 'electron-store';
 import type PCancelable from 'p-cancelable';
 import type {ApertureOptions, Format} from '../common/types';
+import {copyTextToClipboard} from '../utils/clipboard';
 import {addPluginPromise} from '../utils/deep-linking';
 import {notify} from '../utils/notifications';
 import {getFormatExtension} from '../common/constants';
@@ -39,7 +40,9 @@ class ServiceContext {
   }
 
   copyToClipboard = (text: string) => {
-    clipboard.writeText(text);
+    copyTextToClipboard(text).catch((error: unknown) => {
+      console.error('Could not copy to the clipboard:', error);
+    });
   };
 
   notify = async (text: string, action?: () => any) => notify({

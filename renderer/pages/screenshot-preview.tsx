@@ -190,7 +190,6 @@ const RedactionOptions = ({mode, strength, canClear, onModeChange, onStrengthCha
   </div>
 );
 
-// Styled by the .export-completion rules in ScreenshotPreview's global styles.
 const ExportCompletion = ({notice, onCopy, onDone}: {
   notice: ExportNotice;
   onCopy: () => Promise<void>;
@@ -218,6 +217,92 @@ const ExportCompletion = ({notice, onCopy, onDone}: {
           <button type='button' onClick={onDone}>Done</button>
         </div>
       </div>
+      <style jsx>{`
+        .export-completion {
+          align-items: center;
+          background: rgba(36, 36, 36, 0.96);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          border-radius: 6px;
+          bottom: 62px;
+          box-shadow: 0 14px 42px rgba(0, 0, 0, 0.45);
+          display: flex;
+          gap: 12px;
+          max-width: calc(100vw - 28px);
+          min-height: 80px;
+          padding: 14px;
+          position: absolute;
+          right: 14px;
+          width: 340px;
+          z-index: 20;
+          -webkit-app-region: no-drag;
+        }
+
+        .completion-thumbnail {
+          background: #111;
+          border-radius: 4px;
+          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+          flex: 0 0 52px;
+          height: 52px;
+          overflow: hidden;
+          width: 52px;
+        }
+
+        .completion-thumbnail img {
+          height: 100%;
+          object-fit: cover;
+          width: 100%;
+        }
+
+        .completion-details {
+          min-width: 0;
+          flex: 1;
+        }
+
+        .completion-title {
+          color: #fff;
+          font-size: 12px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .completion-message {
+          color: rgba(255, 255, 255, 0.58);
+          font-size: 12px;
+          margin-top: 2px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .completion-message.error {
+          white-space: normal;
+        }
+
+        .completion-actions {
+          display: flex;
+          gap: 6px;
+          margin-top: 10px;
+        }
+
+        .completion-actions button {
+          background: rgba(255, 255, 255, 0.1);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 4px;
+          color: rgba(255, 255, 255, 0.82);
+          font-size: 11px;
+          height: 24px;
+          padding: 0 8px;
+          white-space: nowrap;
+        }
+
+        .completion-actions button:hover,
+        .completion-actions button:focus-visible {
+          background: rgba(255, 255, 255, 0.18);
+          color: #fff;
+          outline: none;
+        }
+      `}</style>
     </aside>
   );
 };
@@ -1038,91 +1123,6 @@ const ScreenshotPreview = () => {
         .export-select {
           height: 26px;
           width: 144px;
-        }
-
-        .export-completion {
-          align-items: center;
-          background: rgba(36, 36, 36, 0.96);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          border-radius: 6px;
-          bottom: 62px;
-          box-shadow: 0 14px 42px rgba(0, 0, 0, 0.45);
-          display: flex;
-          gap: 12px;
-          max-width: calc(100vw - 28px);
-          min-height: 80px;
-          padding: 14px;
-          position: absolute;
-          right: 14px;
-          width: 340px;
-          z-index: 20;
-          -webkit-app-region: no-drag;
-        }
-
-        .completion-thumbnail {
-          background: #111;
-          border-radius: 4px;
-          box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-          flex: 0 0 52px;
-          height: 52px;
-          overflow: hidden;
-          width: 52px;
-        }
-
-        .completion-thumbnail img {
-          height: 100%;
-          object-fit: cover;
-          width: 100%;
-        }
-
-        .completion-details {
-          min-width: 0;
-          flex: 1;
-        }
-
-        .completion-title {
-          color: #fff;
-          font-size: 12px;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .completion-message {
-          color: rgba(255, 255, 255, 0.58);
-          font-size: 12px;
-          margin-top: 2px;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .completion-message.error {
-          white-space: normal;
-        }
-
-        .completion-actions {
-          display: flex;
-          gap: 6px;
-          margin-top: 10px;
-        }
-
-        .completion-actions button {
-          background: rgba(255, 255, 255, 0.1);
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          border-radius: 4px;
-          color: rgba(255, 255, 255, 0.82);
-          font-size: 11px;
-          height: 24px;
-          padding: 0 8px;
-          white-space: nowrap;
-        }
-
-        .completion-actions button:hover,
-        .completion-actions button:focus-visible {
-          background: rgba(255, 255, 255, 0.18);
-          color: #fff;
-          outline: none;
         }
 
         @media (max-width: 980px) {
