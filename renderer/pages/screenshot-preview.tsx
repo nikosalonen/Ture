@@ -9,19 +9,30 @@ import Select from '../components/editor/options/select';
 import useWindowState from '../hooks/window-state';
 import {useShowWindow} from '../hooks/use-show-window';
 import ipc from '../utils/ipc';
-import {getCanvasPointFromClientPoint} from '../../main/common/screenshot-canvas';
+import {
+  type Area,
+  getAreaBetweenPoints,
+  getCanvasAreaFromImageArea,
+  getCanvasPointFromClientPoint,
+  getImageAreaFromCanvasArea,
+  getOverlayRectangle,
+  type Rectangle,
+} from '../../main/common/screenshot-canvas';
+import {drawRedaction, type RedactionMode} from '../utils/redaction';
 
 type ScreenshotState = {
   filePath: string;
 };
 
-type Tool = 'move' | 'draw' | 'crop';
+type Tool = 'move' | 'draw' | 'crop' | 'redact';
 type ImageFormat = 'png' | 'jpeg' | 'webp';
 type Point = {x: number; y: number};
 type Crop = {x: number; y: number; width: number; height: number};
 type Stroke = {color: string; width: number; points: Point[]};
+// In image pixels, so cropping doesn't move it. `strength` is the pixel block size or blur radius, in image pixels.
+type Redaction = Area & {mode: RedactionMode; strength: number};
 type CropHistoryEntry = {crop?: Crop; offset: Point};
-type EditSnapshot = {crop?: Crop; cropHistory: CropHistoryEntry[]; strokes: Stroke[]};
+type EditSnapshot = {crop?: Crop; cropHistory: CropHistoryEntry[]; strokes: Stroke[]; redactions: Redaction[]};
 type ExportNotice = ({
   action: 'copy';
 } | {
@@ -44,6 +55,12 @@ const formatOptions: Array<{label: string; value: ImageFormat}> = [
   {label: 'PNG', value: 'png'},
   {label: 'JPEG', value: 'jpeg'},
   {label: 'WebP', value: 'webp'},
+];
+
+const redactionModes: Array<{label: string; title: string; value: RedactionMode}> = [
+  {label: 'Pixelate', title: 'Hide the area behind large pixels', value: 'pixelate'},
+  {label: 'Blur', title: 'Hide the area behind a blur', value: 'blur'},
+  {label: 'Black box', title: 'Cover the area with solid black, the safest choice for passwords and keys', value: 'box'},
 ];
 
 const colors = ['#ffffff', '#ff5f57', '#ffbd2e', '#28c840', '#5aa9ff', '#ad7cff'];
@@ -132,6 +149,44 @@ const Range = ({label, min, max, step = 1, value, onChange}: {label: string; min
   </label>
 );
 
+const RedactionOptions = ({mode, strength, canClear, onModeChange, onStrengthChange, onClear}: {
+  mode: RedactionMode;
+  strength: number;
+  canClear: boolean;
+  onModeChange: (mode: RedactionMode) => void;
+  onStrengthChange: (strength: number) => void;
+  onClear: () => void;
+}) => (
+  <div className='tool-options'>
+    {redactionModes.map(option => (
+      <ToolButton key={option.value} active={mode === option.value} title={option.title} onClick={() => onModeChange(option.value)}>{option.label}</ToolButton>
+    ))}
+    {mode !== 'box' && <div className='strength'><Range label='Strength' min={4} max={48} value={strength} onChange={onStrengthChange}/></div>}
+    {canClear && <ToolButton title='Remove every redacted area' onClick={onClear}>Clear</ToolButton>}
+    <style jsx>{`
+      .tool-options {
+        align-items: center;
+        background: rgba(36, 36, 36, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 6px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+        display: flex;
+        gap: 2px;
+        left: 14px;
+        padding: 3px;
+        position: absolute;
+        top: 54px;
+        z-index: 5;
+        -webkit-app-region: no-drag;
+      }
+
+      .strength {
+        padding: 0 6px;
+      }
+    `}</style>
+  </div>
+);
+
 const ScreenshotPreview = () => {
   const state = useWindowState<ScreenshotState>();
   useShowWindow(true);
@@ -142,9 +197,17 @@ const ScreenshotPreview = () => {
   const draftCropRef = useRef<Crop>(undefined);
   const historyRef = useRef<EditSnapshot[]>([]);
   const drawingRef = useRef(false);
+  const redactionStartRef = useRef<Point>(undefined);
+  const draftRedactionRef = useRef<Redaction>(undefined);
   const [imageSize, setImageSize] = useState({width: 0, height: 0});
   const [tool, setTool] = useState<Tool>('move');
   const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [redactions, setRedactions] = useState<Redaction[]>([]);
+  const [draftRedaction, setDraftRedaction] = useState<Redaction>();
+  const [redactionMode, setRedactionMode] = useState<RedactionMode>('pixelate');
+  const [redactionStrength, setRedactionStrength] = useState(16);
+  // The canvas element's box inside .canvas-frame, measured when a drag starts. Selection outlines are placed with it.
+  const [canvasBox, setCanvasBox] = useState<Rectangle>();
   const [committedCrop, setCommittedCrop] = useState<Crop>();
   const [draftCrop, setDraftCrop] = useState<Crop>();
   const [cropHistory, setCropHistory] = useState<CropHistoryEntry[]>([]);
@@ -163,9 +226,10 @@ const ScreenshotPreview = () => {
       crop: committedCrop ? {...committedCrop} : undefined,
       cropHistory: cropHistory.map(entry => ({crop: entry.crop ? {...entry.crop} : undefined, offset: {...entry.offset}})),
       strokes: strokes.map(stroke => ({...stroke, points: stroke.points.map(point => ({...point}))})),
+      redactions: redactions.map(redaction => ({...redaction})),
     });
     setHistoryDepth(historyRef.current.length);
-  }, [committedCrop, cropHistory, strokes]);
+  }, [committedCrop, cropHistory, redactions, strokes]);
 
   const undo = useCallback(() => {
     const previous = historyRef.current.pop();
@@ -176,6 +240,7 @@ const ScreenshotPreview = () => {
     setCommittedCrop(previous.crop);
     setCropHistory(previous.cropHistory);
     setStrokes(previous.strokes);
+    setRedactions(previous.redactions);
     setDraftCrop(undefined);
     draftCropRef.current = undefined;
     setHistoryDepth(historyRef.current.length);
@@ -200,6 +265,16 @@ const ScreenshotPreview = () => {
     };
     context.drawImage(image, source.x, source.y, source.width, source.height, 0, 0, canvas.width, canvas.height);
     context.filter = 'none';
+
+    // Redactions go under the markup, so arrows and circles drawn over a hidden area stay visible.
+    const canvasPixelsPerImagePixel = canvas.width / source.width;
+    for (const redaction of draftRedaction ? [...redactions, draftRedaction] : redactions) {
+      const area = getCanvasAreaFromImageArea(redaction, source, {width: canvas.width, height: canvas.height});
+      if (area) {
+        drawRedaction(context, area, redaction.mode, redaction.strength * canvasPixelsPerImagePixel);
+      }
+    }
+
     context.lineCap = 'round';
     context.lineJoin = 'round';
 
@@ -218,7 +293,7 @@ const ScreenshotPreview = () => {
 
       context.stroke();
     }
-  }, [brightness, committedCrop, contrast, imageSize.height, imageSize.width, saturation, strokes]);
+  }, [brightness, committedCrop, contrast, draftRedaction, imageSize.height, imageSize.width, redactions, saturation, strokes]);
 
   useEffect(drawCanvas, [drawCanvas]);
 
@@ -258,10 +333,20 @@ const ScreenshotPreview = () => {
 
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = eventPoint(event);
+    const element = event.currentTarget.getBoundingClientRect();
+    const frame = event.currentTarget.parentElement?.getBoundingClientRect() ?? element;
+    setCanvasBox({
+      left: element.left - frame.left,
+      top: element.top - frame.top,
+      width: element.width,
+      height: element.height,
+    });
     if (tool === 'draw') {
       pushHistory();
       drawingRef.current = true;
       setStrokes(current => [...current, {color: strokeColor, width: strokeWidth, points: [point]}]);
+    } else if (tool === 'redact') {
+      redactionStartRef.current = point;
     } else {
       cropStartRef.current = point;
       const selection = {
@@ -286,12 +371,37 @@ const ScreenshotPreview = () => {
       };
       draftCropRef.current = selection;
       setDraftCrop(selection);
+    } else if (tool === 'redact' && redactionStartRef.current) {
+      const canvas = canvasRef.current;
+      const source = committedCrop ?? {
+        x: 0, y: 0, width: imageSize.width, height: imageSize.height,
+      };
+      const redaction = {
+        ...getImageAreaFromCanvasArea(getAreaBetweenPoints(redactionStartRef.current, point), source, {width: canvas.width, height: canvas.height}),
+        mode: redactionMode,
+        strength: redactionStrength,
+      };
+      draftRedactionRef.current = redaction;
+      setDraftRedaction(redaction);
     }
   };
 
   const onPointerUp = () => {
     drawingRef.current = false;
     cropStartRef.current = undefined;
+
+    if (redactionStartRef.current) {
+      const redaction = draftRedactionRef.current;
+      redactionStartRef.current = undefined;
+      draftRedactionRef.current = undefined;
+      setDraftRedaction(undefined);
+      if (redaction && redaction.width >= 2 && redaction.height >= 2) {
+        pushHistory();
+        setRedactions(current => [...current, redaction]);
+      }
+
+      return;
+    }
 
     const selection = draftCropRef.current;
     if (tool !== 'crop' || !selection || selection.width < 2 || selection.height < 2) {
@@ -420,14 +530,21 @@ const ScreenshotPreview = () => {
     width: Math.max(1, Math.round(committedCrop?.width ?? imageSize.width)),
     height: Math.max(1, Math.round(committedCrop?.height ?? imageSize.height)),
   };
-  const cropStyle = draftCrop
-    ? {
-      left: `${(draftCrop.x / canvasSize.width) * 100}%`,
-      top: `${(draftCrop.y / canvasSize.height) * 100}%`,
-      width: `${(draftCrop.width / canvasSize.width) * 100}%`,
-      height: `${(draftCrop.height / canvasSize.height) * 100}%`,
+  const getOverlayStyle = (area: Area) => {
+    if (!canvasBox) {
+      return {display: 'none'};
     }
-    : undefined;
+
+    const {left, top, width, height} = getOverlayRectangle(area, canvasSize, canvasBox);
+    return {
+      left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
+    };
+  };
+
+  const cropStyle = draftCrop ? getOverlayStyle(draftCrop) : undefined;
+  const draftRedactionArea = draftRedaction && getCanvasAreaFromImageArea(draftRedaction, committedCrop ?? {
+    x: 0, y: 0, width: imageSize.width, height: imageSize.height,
+  }, canvasSize);
 
   const outputSize = `${canvasSize.width} × ${canvasSize.height}`;
   const resetAdjustments = () => {
@@ -449,7 +566,22 @@ const ScreenshotPreview = () => {
           <ToolButton active={tool === 'move'} title='View (V)' onClick={() => setTool('move')}>View</ToolButton>
           <ToolButton active={tool === 'draw'} title='Draw (D)' onClick={() => setTool('draw')}>Draw</ToolButton>
           <ToolButton active={tool === 'crop'} title='Crop (C)' onClick={() => setTool('crop')}>Crop</ToolButton>
+          <ToolButton active={tool === 'redact'} title='Hide an area' onClick={() => setTool('redact')}>Redact</ToolButton>
         </div>
+
+        {tool === 'redact' && (
+          <RedactionOptions
+            mode={redactionMode}
+            strength={redactionStrength}
+            canClear={redactions.length > 0}
+            onModeChange={setRedactionMode}
+            onStrengthChange={setRedactionStrength}
+            onClear={() => {
+              pushHistory();
+              setRedactions([]);
+            }}
+          />
+        )}
 
         <div className='canvas-wrap'>
           <div className='canvas-frame'>
@@ -464,6 +596,7 @@ const ScreenshotPreview = () => {
               onPointerCancel={onPointerUp}
             />
             {draftCrop && draftCrop.width > 0 && draftCrop.height > 0 && <div className='crop-selection' style={cropStyle}><i/><i/><i/><i/></div>}
+            {draftRedactionArea && <div className='redaction-selection' style={getOverlayStyle(draftRedactionArea)}/>}
           </div>
         </div>
       </section>
@@ -651,7 +784,8 @@ const ScreenshotPreview = () => {
           -webkit-app-region: no-drag;
         }
 
-        .image-canvas.draw {
+        .image-canvas.draw,
+        .image-canvas.redact {
           cursor: crosshair;
         }
 
@@ -672,6 +806,13 @@ const ScreenshotPreview = () => {
           top: 14px;
           z-index: 5;
           -webkit-app-region: no-drag;
+        }
+
+        .redaction-selection {
+          border: 1px dashed rgba(255, 255, 255, 0.9);
+          box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+          pointer-events: none;
+          position: absolute;
         }
 
         .crop-selection {
