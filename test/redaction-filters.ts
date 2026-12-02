@@ -15,6 +15,8 @@ type FrameOptions = {
   sar?: string;
   // The size the editor shows the frame at, which the areas are measured in. Defaults to the stored size.
   shownSize?: {width: number; height: number};
+  // Gives each pixel's strongest color channel instead of its brightness, so color left in a dark pixel shows.
+  colors?: boolean;
 };
 
 // Renders one frame of ffmpeg's colorful test pattern through the filters and returns its brightness values.
@@ -23,8 +25,10 @@ const renderFrame = async (redactions: VideoRedaction[], {
   height = frameHeight,
   sar = '1',
   shownSize = {width, height},
+  colors = false,
 }: FrameOptions = {}) => {
-  const filters = [...getRedactionFilters({...shownSize, areas: redactions}, '0:v', 'redacted'), '[redacted]format=gray[gray]'];
+  const channels = colors ? 3 : 1;
+  const filters = [...getRedactionFilters({...shownSize, areas: redactions}, '0:v', 'redacted'), `[redacted]format=${colors ? 'rgb24' : 'gray'}[result]`];
   const {stdout} = await execa(ffmpegPath, [
     '-hide_banner',
     '-f',
@@ -35,7 +39,7 @@ const renderFrame = async (redactions: VideoRedaction[], {
     '-filter_complex',
     filters.join(';'),
     '-map',
-    '[gray]',
+    '[result]',
     '-frames:v',
     '1',
     '-f',
@@ -44,12 +48,13 @@ const renderFrame = async (redactions: VideoRedaction[], {
   ], {encoding: 'buffer'});
 
   return (x: number, y: number) => {
-    const value = stdout[(y * width) + x];
-    if (value === undefined) {
+    const start = ((y * width) + x) * channels;
+    const pixel = [...stdout.subarray(start, start + channels)];
+    if (pixel.length < channels) {
       throw new Error(`Pixel ${x},${y} is outside the ${width}x${height} frame`);
     }
 
-    return value;
+    return Math.max(...pixel);
   };
 };
 
@@ -137,6 +142,20 @@ test('black box covers the whole area and nothing else', async t => {
 
   t.deepEqual(visibleInArea, []);
   t.deepEqual(changedOutside, []);
+});
+
+test('black box leaves no color in the area it covers', async t => {
+  // The area has odd edges, where yuv420 video shares each pixel's color with its neighbor.
+  const redacted = await renderFrame([{...area, mode: 'box', strength: 1}], {colors: true});
+  const colored: string[] = [];
+
+  forEachPixel((x, y) => {
+    if (isInGrownArea(x, y) && redacted(x, y) > 2) {
+      colored.push(`${x},${y}`);
+    }
+  });
+
+  t.deepEqual(colored, []);
 });
 
 test('pixelate fills the whole area with blocks and leaves the rest alone', async t => {

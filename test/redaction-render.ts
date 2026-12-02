@@ -6,7 +6,12 @@ import tempy from 'tempy';
 import type {VideoRedaction} from '../main/common/types';
 import {renderRedactions} from '../main/converters/redaction';
 import {renderTimeline} from '../main/converters/timeline';
-import {createBrighteningVideo, getGrayPixel, getVideoMetadata} from './helpers/video-utils';
+import {
+  createBrighteningVideo,
+  getBrightestPixel,
+  getGrayPixel,
+  getVideoMetadata,
+} from './helpers/video-utils';
 import {almostEquals} from './helpers/assertions';
 
 const ffmpegPath = require('ffmpeg-static') as string;
@@ -82,8 +87,9 @@ test('renderRedactions keeps only the exported range', async t => {
     redactions: {
       width: 320,
       height: 240,
+      // Odd edges, so the check below covers pixels that sit next to visible ones in the color data.
       areas: [{
-        x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
+        x: 21, y: 21, width: 59, height: 39, mode: 'box', strength: 1,
       }],
     },
     hasAudio: true,
@@ -100,7 +106,11 @@ test('renderRedactions keeps only the exported range', async t => {
     const pixel = await getGrayPixel(outputPath, 200, 150, 0.1);
     t.true(almostEquals(pixel, await getGrayPixel(inputPath, 200, 150, 0.6), 2), `gray ${pixel}`);
     t.true(pixel > await getGrayPixel(inputPath, 200, 150, 0.1) + 30, `gray ${pixel}`);
-    t.true(await getGrayPixel(outputPath, 50, 40, 0.1) < 10);
+    // Every pixel of the area, edges included, after the video was encoded.
+    const brightest = await getBrightestPixel(outputPath, {
+      x: 21, y: 21, width: 59, height: 39,
+    }, 0.1);
+    t.true(brightest < 20, `brightest pixel in the area is ${brightest}`);
   } finally {
     await fs.promises.unlink(outputPath);
     await fs.promises.unlink(inputPath);
@@ -114,6 +124,8 @@ test('renderTimeline hides the area in every clip', async t => {
     onProgress() {},
     redactions: {
       ...fixtureSize,
+      // The pixelated area makes the timeline chain a second filter of another kind. The fixture is one
+      // flat gray there, so pixelating changes nothing to check, and only the box is checked.
       areas: [box, {
         ...box, x: 600, mode: 'pixelate', strength: 16,
       }],

@@ -92,3 +92,18 @@ export const getGrayPixel = async (filePath: string, x: number, y: number, time?
   ], {encoding: 'buffer'});
   return stdout[(y * 320) + x]!;
 };
+
+// The brightest pixel inside `area` of a 320 pixel wide video's frame at `time`.
+export const getBrightestPixel = async (filePath: string, area: {x: number; y: number; width: number; height: number}, time: number) => {
+  const {stdout} = await execa(ffmpegPath, [
+    '-ss', time.toString(), '-i', filePath, '-frames:v', '1', '-vf', 'format=gray', '-f', 'rawvideo', '-',
+  ], {encoding: 'buffer'});
+  let brightest = 0;
+  for (let {y} = area; y < area.y + area.height; y++) {
+    for (let {x} = area; x < area.x + area.width; x++) {
+      brightest = Math.max(brightest, stdout[(y * 320) + x] ?? 255);
+    }
+  }
+
+  return brightest;
+};
