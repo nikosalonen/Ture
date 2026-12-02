@@ -54,6 +54,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   private readonly description: string;
   // The export's own preview, so it hides the same areas as the export.
   private previewImage?: {path: string; data: string} | undefined;
+  private readonly previewImageLoading: Promise<void>;
 
   private readonly _start = PCancelable.fn(async (onCancel: OnCancelFunction) => {
     this.error = undefined;
@@ -86,7 +87,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   ) {
     super();
     Export.addExport(this);
-    void this.loadPreviewImage();
+    this.previewImageLoading = this.loadPreviewImage();
 
     this.description = `${this.conversionOptions.width} x ${this.conversionOptions.height} at ${this.conversionOptions.fps} FPS`;
 
@@ -138,8 +139,19 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
     return filePath && ((this.options.extras['targetFilePath'] as string) ?? filePath);
   }
 
+  // Never rejects. Without a preview, the export shows no image and drags with an empty icon.
   private async loadPreviewImage() {
-    this.previewImage = await this.video.generatePreviewImage(this.conversionOptions.redactions);
+    try {
+      this.previewImage = await this.video.generatePreviewImage(this.conversionOptions.redactions);
+      this.emit('updated', this.data);
+    } catch (error) {
+      console.error('[export] could not load the preview image', {id: this.id, error});
+    }
+  }
+
+  async getDragIcon() {
+    await this.previewImageLoading;
+    return this.video.getDragIcon(this.conversionOptions, this.previewImage?.path);
   }
 
   get data(): ExportState {
@@ -158,6 +170,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
       fileSize: this.conversion?.finalSize,
       disableOutputActions: this.areOutputActionsDisabled,
       canPreviewExport: this.canPreviewExport,
+      hasHiddenAreas: Boolean(this.conversionOptions.redactions?.areas.length),
     };
   }
 
@@ -262,7 +275,7 @@ export const setUpExportsListeners = () => {
     if (conversion && (await conversion.filePathExists()) && exportMap?.status === ExportStatus.completed) {
       event.sender.startDrag({
         file: exportMap?.finalFilePath ?? conversion.convertedFilePath,
-        icon: await conversion.video.getDragIcon(conversion.options),
+        icon: await exportMap.getDragIcon(),
       });
     }
   });

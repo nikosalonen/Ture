@@ -75,6 +75,8 @@ export type ExportState = {
   canCopy: boolean;
   disableOutputActions: boolean;
   canPreviewExport: boolean;
+  // When true, `image` is the only safe preview: the source video would show the hidden areas.
+  hasHiddenAreas: boolean;
   titleWithFormat: string;
 };
 

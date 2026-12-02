@@ -153,12 +153,15 @@ const toStyle = ({
   left, top, width, height,
 });
 
-const RedactionOverlay = ({video}: {video?: HTMLVideoElement}) => {
+// With `isInteractive` false, the overlay only shows the areas. Other views of the video, such as the
+// play bar's hover preview, use it that way so they never show what the areas hide.
+const RedactionOverlay = ({video, isInteractive = true}: {video?: HTMLVideoElement; isInteractive?: boolean}) => {
   const [overlay, setOverlay] = useState<HTMLDivElement>();
   const {width, height} = VideoMetadataContainer.useContainer();
   const {
-    redactions, isRedacting, setIsRedacting, add, remove,
+    redactions, isRedacting: isEditorRedacting, setIsRedacting, add, remove,
   } = RedactionContainer.useContainer();
+  const isRedacting = isInteractive && isEditorRedacting;
   const videoBox = useVideoBox(video, overlay);
   const [draft, setDraft] = useState<Area>();
   const startRef = useRef<Point>(undefined);
@@ -279,10 +282,12 @@ const RedactionOverlay = ({video}: {video?: HTMLVideoElement}) => {
           position: absolute;
         }
 
+        /* Above the title bar's hover zone (z-index 1000), so a drag can start anywhere on the video. */
         .redaction-overlay.active {
           cursor: crosshair;
           pointer-events: auto;
           -webkit-app-region: no-drag;
+          z-index: 1001;
         }
 
         .redaction {

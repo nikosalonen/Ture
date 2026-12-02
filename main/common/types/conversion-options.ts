@@ -41,6 +41,10 @@ export type TimelineClip = {
 
 export type RedactionMode = 'pixelate' | 'blur' | 'box';
 
+// The weakest pixelate or blur an export accepts, and where the editor's slider starts. Weaker settings
+// leave text readable: pixelate with 1 pixel blocks barely changes the frame.
+export const minimumRedactionStrength = 4;
+
 // An area hidden in every frame of the export, measured in pixels of the video as the editor shows it.
 // `strength` is the block size for pixelate and the blur's standard deviation (sigma), in pixels of the
 // stored frame. Box ignores it.

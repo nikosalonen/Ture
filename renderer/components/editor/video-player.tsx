@@ -1,17 +1,22 @@
+import classNames from 'classnames';
 import Video from './video';
 import LeftControls from './controls/left';
 import RightControls from './controls/right';
 import PlayBar from './controls/play-bar';
+import RedactionContainer from './redaction-container';
 
-const VideoPlayer = () => (
-  <div className='container video-player-container'>
-    <Video/>
-    <div className='video-controls'>
-      <div className='controls left'><LeftControls/></div>
-      <div className='controls center'><PlayBar/></div>
-      <div className='controls right'><RightControls/></div>
-    </div>
-    <style jsx>{`
+const VideoPlayer = () => {
+  const {isRedacting} = RedactionContainer.useContainer();
+
+  return (
+    <div className={classNames('container video-player-container', {redacting: isRedacting})}>
+      <Video/>
+      <div className='video-controls'>
+        <div className='controls left'><LeftControls/></div>
+        <div className='controls center'><PlayBar/></div>
+        <div className='controls right'><RightControls/></div>
+      </div>
+      <style jsx>{`
         .container {
           flex: 1;
           display: flex;
@@ -33,6 +38,11 @@ const VideoPlayer = () => (
           -webkit-app-region: no-drag;
         }
 
+        /* While areas are drawn, the whole video takes the pointer, so the controls don't slide up over it. */
+        .redacting .video-controls {
+          display: none;
+        }
+
         .left,
         .right {
           width: 20%;
@@ -48,8 +58,9 @@ const VideoPlayer = () => (
           display: flex;
         }
       `}</style>
-  </div>
-);
+    </div>
+  );
+};
 
 export default VideoPlayer;
 

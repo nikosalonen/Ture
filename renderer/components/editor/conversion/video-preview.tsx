@@ -16,6 +16,12 @@ const VideoPreview = ({conversion, cancel, showInFolder}: {conversion: UseConver
   const percentage = conversion?.progress ?? 0;
   const done = conversion && (conversion?.status !== ExportStatus.inProgress);
 
+  const showsExportedFile = done && conversion?.canPreviewExport;
+  // Main renders the first frame with the export's areas hidden. The source video would show them,
+  // so it's only a fallback for exports that hide nothing.
+  const showsFirstFrame = !showsExportedFile && Boolean(conversion?.image);
+  const showsSourceVideo = !showsExportedFile && !showsFirstFrame && conversion !== undefined && !conversion.hasHiddenAreas;
+
   const onDragStart = (event: any) => {
     event.preventDefault();
     kap.ipc.send('drag-export', conversionId);
@@ -38,11 +44,10 @@ const VideoPreview = ({conversion, cancel, showInFolder}: {conversion: UseConver
       onDragStart={onDragStart}
       onClick={showInFolder}
     >
-      {
-        done && conversion?.canPreviewExport
-          ? <img src={`file://${conversion?.filePath}`} alt='Exported file preview'/>
-          : <video src={src}/>
-      }
+      {/* Kept in this tree, not in variables, so styled-jsx scopes the img and video styles to them. */}
+      {showsExportedFile && <img src={`file://${conversion?.filePath}`} alt='Exported file preview'/>}
+      {showsFirstFrame && <img src={conversion?.image} alt='First frame of the export'/>}
+      {showsSourceVideo && <video src={src}/>}
       <div className='overlay' style={{display: done ? 'none' : 'flex'}}>
         <div className='progress-indicator'>
           {

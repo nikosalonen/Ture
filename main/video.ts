@@ -93,16 +93,14 @@ export class Video {
     return this.previewPath;
   }
 
-  async getDragIcon({width, height, redactions}: {width: number; height: number; redactions?: VideoRedactions | undefined}) {
-    const previewImage = await this.generatePreviewImage(redactions);
-    const previewImagePath = previewImage?.path;
-
-    if (previewImagePath) {
-      const resizeOptions = width > height ? {width: 64} : {height: 64};
-      return nativeImage.createFromPath(previewImagePath).resize(resizeOptions);
+  // `previewImagePath` is the export's own first frame, which hides the same areas as the export.
+  getDragIcon({width, height}: {width: number; height: number}, previewImagePath: string | undefined) {
+    if (!previewImagePath) {
+      return nativeImage.createEmpty();
     }
 
-    return nativeImage.createEmpty();
+    const resizeOptions = width > height ? {width: 64} : {height: 64};
+    return nativeImage.createFromPath(previewImagePath).resize(resizeOptions);
   }
 
   async generatePreviewImage(redactions?: VideoRedactions) {

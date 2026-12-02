@@ -62,7 +62,7 @@ test('renderRedactions hides the area for the whole video and keeps its length a
   const outputPath = await renderRedactions({
     inputPath: shortInput,
     redactions: {...fixtureSize, areas: [box]},
-    hasAudio: true,
+    keepAudio: true,
     startTime: 0,
     endTime: 2,
     onProgress() {},
@@ -92,7 +92,7 @@ test('renderRedactions keeps only the exported range', async t => {
         x: 21, y: 21, width: 59, height: 39, mode: 'box', strength: 1,
       }],
     },
-    hasAudio: true,
+    keepAudio: true,
     startTime: 0.5,
     endTime: 1.5,
     onProgress() {},
@@ -114,6 +114,32 @@ test('renderRedactions keeps only the exported range', async t => {
   } finally {
     await fs.promises.unlink(outputPath);
     await fs.promises.unlink(inputPath);
+  }
+});
+
+test('renderRedactions keeps audio only when asked, and works on a video without audio', async t => {
+  const area = {
+    x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
+  } as const;
+  const silentPath = tempy.file({extension: 'mp4'});
+  await execa(ffmpegPath, ['-f', 'lavfi', '-i', 'color=c=gray:s=320x240:r=30:d=1', '-c:v', 'libx264', '-preset', 'ultrafast', silentPath]);
+  const withAudioPath = await createBrighteningVideo();
+  const render = async (inputPath: string, keepAudio: boolean) => renderRedactions({
+    inputPath,
+    redactions: {width: 320, height: 240, areas: [area]},
+    keepAudio,
+    startTime: 0,
+    endTime: 1,
+    onProgress() {},
+  });
+
+  const outputs = [await render(silentPath, true), await render(withAudioPath, false)];
+
+  try {
+    const metadata = await Promise.all(outputs.map(async outputPath => getVideoMetadata(outputPath)));
+    t.deepEqual(metadata.map(({hasAudio}) => hasAudio), [false, false]);
+  } finally {
+    await Promise.all([...outputs, silentPath, withAudioPath].map(async filePath => fs.promises.unlink(filePath)));
   }
 });
 

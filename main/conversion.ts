@@ -9,9 +9,7 @@ import {Format, type ConversionOptions} from './common/types';
 import type {Video} from './video';
 import {convertTo} from './converters';
 import {notify} from './utils/notifications';
-import {renderTimeline} from './converters/timeline';
-import {renderRedactions} from './converters/redaction';
-import {planEditPass} from './converters/edit-pass';
+import {runEditPass} from './converters/edit-pass';
 import {copyFilesToClipboard} from './utils/clipboard';
 
 // A conversion object describes the process of converting a video or recording
@@ -137,33 +135,13 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
 
   private readonly start = () => {
     this.conversionProcess = PCancelable.fn(async (onCancel: PCancelable.OnCancelFunction) => {
-      const {startTime: initialStartTime, endTime: initialEndTime, clips, redactions} = this.options;
-      const {pass, startTime, endTime} = planEditPass(this.options);
-      const hasAudio = Boolean(this.options.hasAudio && !this.options.shouldMute);
-      let inputPath = this.video.filePath;
-
-      if (pass === 'timeline') {
-        const timelineProcess = renderTimeline({
-          inputPath,
-          clips: clips!,
-          redactions,
-          hasAudio,
-          onProgress: (progress, estimate) => this.onConversionProgress('Applying edits', progress, estimate),
-        });
-        onCancel(() => timelineProcess.cancel());
-        inputPath = await timelineProcess;
-      } else if (pass === 'redactions') {
-        const redactionProcess = renderRedactions({
-          inputPath,
-          redactions: redactions!,
-          hasAudio,
-          startTime: initialStartTime,
-          endTime: initialEndTime,
-          onProgress: (progress, estimate) => this.onConversionProgress('Hiding areas', progress, estimate),
-        });
-        onCancel(() => redactionProcess.cancel());
-        inputPath = await redactionProcess;
-      }
+      const editPass = runEditPass({
+        inputPath: this.video.filePath,
+        options: this.options,
+        onProgress: this.onConversionProgress,
+      });
+      onCancel(() => editPass.cancel());
+      const {inputPath, startTime, endTime} = await editPass;
 
       const conversionProcess = convertTo(
         this.format,

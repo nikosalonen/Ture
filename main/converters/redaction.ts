@@ -1,6 +1,11 @@
 import tempy from 'tempy';
 import PCancelable from 'p-cancelable';
-import type {RedactionMode, VideoRedaction, VideoRedactions} from '../common/types';
+import {
+  minimumRedactionStrength,
+  type RedactionMode,
+  type VideoRedaction,
+  type VideoRedactions,
+} from '../common/types';
 import {convert} from './process';
 
 type Size = Pick<VideoRedactions, 'width' | 'height'>;
@@ -26,8 +31,8 @@ const getEdges = ({x, y, width, height}: VideoRedaction, shown: Size, frameWidth
 };
 
 const getEffect = (mode: Exclude<RedactionMode, 'box'>, strength: number) => mode === 'pixelate'
-  ? `pixelize=w=${Math.max(1, Math.round(strength))}:h=${Math.max(1, Math.round(strength))}:m=avg`
-  : `gblur=sigma=${Math.max(1, strength)}`;
+  ? `pixelize=w=${Math.round(strength)}:h=${Math.round(strength)}:m=avg`
+  : `gblur=sigma=${strength}`;
 
 const isPositive = (value: number) => Number.isFinite(value) && value > 0;
 
@@ -48,8 +53,9 @@ const getProblem = ({x, y, width, height, mode, strength}: VideoRedaction, shown
     return `"${String(mode)}" is not a way to hide an area`;
   }
 
-  return mode !== 'box' && !isPositive(strength)
-    ? 'its strength is not a number above zero'
+  // Too weak a strength would export the area still readable, so it fails like any other problem.
+  return mode !== 'box' && !(Number.isFinite(strength) && strength >= minimumRedactionStrength)
+    ? `its strength is not a number of at least ${minimumRedactionStrength}`
     : undefined;
 };
 
@@ -81,9 +87,10 @@ export const getRedactionFilters = ({areas, ...shown}: VideoRedactions, input: s
     // frame's edge. exact=1 keeps crop from rounding that odd size back down, which would leave the
     // last column or row visible.
     const position = getEdges(redaction, shown, 'main_w', 'main_h');
+    const crop = `crop=x='${area.left}':y='${area.top}':w='min(${area.width},iw-${area.left})':h='min(${area.height},ih-${area.top})':exact=1`;
     return [
       `[${from}]split[redactBase${index}][redactSource${index}]`,
-      `[redactSource${index}]crop=x='${area.left}':y='${area.top}':w='min(${area.width},iw-${area.left})':h='min(${area.height},ih-${area.top})':exact=1,${getEffect(redaction.mode, redaction.strength)}[redactPatch${index}]`,
+      `[redactSource${index}]${crop},${getEffect(redaction.mode, redaction.strength)}[redactPatch${index}]`,
       `[redactBase${index}][redactPatch${index}]overlay=x='${position.left}':y='${position.top}':format=auto[${to}]`,
     ];
   });
@@ -93,17 +100,19 @@ export const videoEncodingArgs = ['-c:v', 'libx264', '-preset', 'veryfast', '-cr
 
 // Hides the areas in every frame from `startTime` to `endTime` and keeps only that part, so the result
 // starts at 0. Seeking before the input stays frame-accurate, since the video is encoded again.
+// With `keepAudio`, the source's audio is kept if it has any. The editor's own guess at whether the
+// video has audio isn't used here, so a wrong guess can't drop the sound.
 export const renderRedactions = PCancelable.fn(async ({
   inputPath,
   redactions,
-  hasAudio,
+  keepAudio,
   startTime,
   endTime,
   onProgress,
 }: {
   inputPath: string;
   redactions: VideoRedactions;
-  hasAudio: boolean;
+  keepAudio: boolean;
   startTime: number;
   endTime: number;
   onProgress: (progress: number, estimate?: string) => void;
@@ -122,7 +131,7 @@ export const renderRedactions = PCancelable.fn(async ({
     getRedactionFilters(redactions, '0:v', 'vout').join(';'),
     '-map',
     '[vout]',
-    ...(hasAudio ? ['-map', '0:a', '-c:a', 'aac'] : []),
+    ...(keepAudio ? ['-map', '0:a?', '-c:a', 'aac'] : []),
     ...videoEncodingArgs,
     outputPath,
   ]);

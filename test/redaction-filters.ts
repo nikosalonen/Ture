@@ -94,6 +94,15 @@ test('an area that cannot be hidden fails instead of being skipped', t => {
   t.throws(getFilters([{...area, mode: 'smudge' as RedactionMode, strength: 4}]));
 });
 
+test('a pixelate or blur too weak to hide text fails', t => {
+  // Pixelate with 1 pixel blocks barely changes the frame, so text stays readable.
+  t.throws(getFilters([{...area, mode: 'pixelate', strength: 1}]), {message: /strength/});
+  t.throws(getFilters([{...area, mode: 'blur', strength: 3.9}]), {message: /strength/});
+  t.notThrows(getFilters([{...area, mode: 'pixelate', strength: 4}]));
+  // Box ignores strength.
+  t.notThrows(getFilters([{...area, mode: 'box', strength: 0}]));
+});
+
 test('an area outside the size it was measured in fails', t => {
   t.throws(getFilters([{
     ...area, x: 60, mode: 'box', strength: 1,
@@ -191,7 +200,7 @@ test('blur changes an area at the edge of an odd-sized frame and leaves the rest
   };
   const isInGrownEdgeArea = (x: number, y: number) => x >= 54 && y >= 4 && y < 12;
   const original = await renderFrame([], {width, height});
-  const redacted = await renderFrame([{...edgeArea, mode: 'blur', strength: 3}], {width, height});
+  const redacted = await renderFrame([{...edgeArea, mode: 'blur', strength: 4}], {width, height});
   let changedInArea = 0;
   const changedOutside: string[] = [];
 
@@ -222,7 +231,7 @@ test('areas measured on a video with non-square pixels cover the same part of th
   const original = await renderFrame([], frame);
 
   for (const mode of ['box', 'blur'] as const) {
-    const redacted = await renderFrame([{...shownArea, mode, strength: 3}], frame);
+    const redacted = await renderFrame([{...shownArea, mode, strength: 4}], frame);
     const visibleInArea: string[] = [];
     const changedOutside: string[] = [];
 

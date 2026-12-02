@@ -1,3 +1,4 @@
+import {minimumRedactionStrength} from 'common/types';
 import {redactionModes} from '../../utils/redaction';
 import RedactionContainer from './redaction-container';
 
@@ -42,7 +43,7 @@ const RedactionControls = () => {
               <span>Strength</span>
               <input
                 type='range'
-                min='4'
+                min={minimumRedactionStrength}
                 max='48'
                 // Only even sizes, since ffmpeg rounds odd block sizes down to even on most videos.
                 step='2'
