@@ -6,11 +6,10 @@ import PCancelable from 'p-cancelable';
 import prettyBytes from 'pretty-bytes';
 import type TypedEventEmitter from 'typed-emitter';
 import {Format, type ConversionOptions} from './common/types';
-import {getTimelineDuration} from './common/timeline';
 import type {Video} from './video';
 import {convertTo} from './converters';
 import {notify} from './utils/notifications';
-import {renderTimeline} from './converters/timeline';
+import {runEditPass} from './converters/edit-pass';
 import {copyFilesToClipboard} from './utils/clipboard';
 
 // A conversion object describes the process of converting a video or recording
@@ -136,23 +135,13 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
 
   private readonly start = () => {
     this.conversionProcess = PCancelable.fn(async (onCancel: PCancelable.OnCancelFunction) => {
-      const {startTime: initialStartTime, endTime: initialEndTime} = this.options;
-      let inputPath = this.video.filePath;
-      let startTime = initialStartTime;
-      let endTime = initialEndTime;
-
-      if (this.options.clips?.length) {
-        const timelineProcess = renderTimeline({
-          inputPath,
-          clips: this.options.clips,
-          hasAudio: Boolean(this.options.hasAudio && !this.options.shouldMute),
-          onProgress: (progress, estimate) => this.onConversionProgress('Applying edits', progress, estimate),
-        });
-        onCancel(() => timelineProcess.cancel());
-        inputPath = await timelineProcess;
-        startTime = 0;
-        endTime = getTimelineDuration(this.options.clips);
-      }
+      const editPass = runEditPass({
+        inputPath: this.video.filePath,
+        options: this.options,
+        onProgress: this.onConversionProgress,
+      });
+      onCancel(() => editPass.cancel());
+      const {inputPath, startTime, endTime} = await editPass;
 
       const conversionProcess = convertTo(
         this.format,

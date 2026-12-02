@@ -3,7 +3,7 @@ import {nativeImage, screen, type NativeImage} from 'electron';
 import fs from 'node:fs';
 import getFps from './utils/fps';
 import {getEncoding, convertToH264} from './utils/encoding';
-import {Encoding, type ApertureOptions} from './common/types';
+import {Encoding, type ApertureOptions, type VideoRedactions} from './common/types';
 import {generateTimestampedName} from './utils/timestamped-name';
 import {generatePreviewImage} from './utils/image-preview';
 import {windowManager} from './windows/manager';
@@ -93,19 +93,22 @@ export class Video {
     return this.previewPath;
   }
 
-  async getDragIcon({width, height}: {width: number; height: number}) {
-    const previewImage = await this.generatePreviewImage();
-    const previewImagePath = previewImage?.path;
-
-    if (previewImagePath) {
-      const resizeOptions = width > height ? {width: 64} : {height: 64};
-      return nativeImage.createFromPath(previewImagePath).resize(resizeOptions);
+  // `previewImagePath` is the export's own first frame, which hides the same areas as the export.
+  getDragIcon({width, height}: {width: number; height: number}, previewImagePath: string | undefined) {
+    if (!previewImagePath) {
+      return nativeImage.createEmpty();
     }
 
-    return nativeImage.createEmpty();
+    const resizeOptions = width > height ? {width: 64} : {height: 64};
+    return nativeImage.createFromPath(previewImagePath).resize(resizeOptions);
   }
 
-  async generatePreviewImage() {
+  async generatePreviewImage(redactions?: VideoRedactions) {
+    // Each export can hide other areas, so a preview with hidden areas isn't kept on the video.
+    if (redactions?.areas.length) {
+      return generatePreviewImage(this.filePath, redactions);
+    }
+
     this.previewImage ??= await generatePreviewImage(this.filePath);
 
     return this.previewImage;

@@ -1,5 +1,6 @@
-import {useRef, useEffect} from 'react';
+import {useRef, useEffect, useState} from 'react';
 import useEditorWindowState from 'hooks/editor/use-editor-window-state';
+import RedactionOverlay from '../redaction-overlay';
 import {formatTime} from '../../../../main/common/time';
 
 type Props = {
@@ -11,8 +12,13 @@ type Props = {
 
 const Preview = ({time, labelTime, duration, hidePreview}: Props) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement>();
   const {filePath} = useEditorWindowState();
   const src = `file://${filePath}`;
+
+  useEffect(() => {
+    setVideoElement(videoRef.current ?? undefined);
+  }, []);
 
   useEffect(() => {
     if (!hidePreview) {
@@ -27,6 +33,7 @@ const Preview = ({time, labelTime, duration, hidePreview}: Props) => {
       }}
     >
       <video ref={videoRef} preload='auto' src={src}/>
+      {!hidePreview && <RedactionOverlay isInteractive={false} video={videoElement}/>}
       <div className='time'>{formatTime(labelTime, {extra: duration})}</div>
       <style jsx>{`
           .container {

@@ -1,6 +1,13 @@
 import type {Area} from '../common/screenshot-canvas';
+import type {RedactionMode} from '../common/types';
 
-export type RedactionMode = 'pixelate' | 'blur' | 'box';
+export type {RedactionMode} from '../common/types';
+
+export const redactionModes: Array<{label: string; title: string; value: RedactionMode}> = [
+  {label: 'Pixelate', title: 'Hide the area behind large pixels', value: 'pixelate'},
+  {label: 'Blur', title: 'Hide the area behind a blur', value: 'blur'},
+  {label: 'Black box', title: 'Cover the area with solid black, the safest choice for passwords and keys', value: 'box'},
+];
 
 const createCanvas = (width: number, height: number) => {
   const canvas = document.createElement('canvas');
