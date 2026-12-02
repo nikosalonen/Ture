@@ -1,23 +1,37 @@
 import test from 'ava';
 import {execa} from 'execa';
-import type {VideoRedaction} from '../main/common/types';
-import {alignRedactionArea, getRedactionFilters} from '../main/converters/redaction';
+import type {RedactionMode, VideoRedaction} from '../main/common/types';
+import {getRedactionFilters} from '../main/converters/redaction';
 
 const ffmpegPath = require('ffmpeg-static') as string;
 
 const frameWidth = 64;
 const frameHeight = 48;
 
+type FrameOptions = {
+  width?: number;
+  height?: number;
+  // The stored frame's pixel aspect ratio, for example '4/3'.
+  sar?: string;
+  // The size the editor shows the frame at, which the areas are measured in. Defaults to the stored size.
+  shownSize?: {width: number; height: number};
+};
+
 // Renders one frame of ffmpeg's colorful test pattern through the filters and returns its brightness values.
-const renderFrame = async (redactions: VideoRedaction[], width = frameWidth, height = frameHeight) => {
-  const filters = [...getRedactionFilters(redactions, '0:v', 'redacted'), '[redacted]format=gray[gray]'];
+const renderFrame = async (redactions: VideoRedaction[], {
+  width = frameWidth,
+  height = frameHeight,
+  sar = '1',
+  shownSize = {width, height},
+}: FrameOptions = {}) => {
+  const filters = [...getRedactionFilters({...shownSize, areas: redactions}, '0:v', 'redacted'), '[redacted]format=gray[gray]'];
   const {stdout} = await execa(ffmpegPath, [
     '-hide_banner',
     '-f',
     'lavfi',
     '-i',
     // Testsrc2 rounds odd sizes down to even ones, so the pattern is cropped to the size instead.
-    `testsrc2=s=64x48:d=1,format=yuv420p,crop=w=${width}:h=${height}:x=0:y=0:exact=1`,
+    `testsrc2=s=64x48:d=1,format=yuv420p,crop=w=${width}:h=${height}:x=0:y=0:exact=1,setsar=${sar}`,
     '-filter_complex',
     filters.join(';'),
     '-map',
@@ -53,42 +67,56 @@ const forEachPixel = (callback: (x: number, y: number) => void, width = frameWid
   }
 };
 
-test('areas grow outward to even edges', t => {
-  t.deepEqual(alignRedactionArea(area), {
-    x: 2, y: 4, width: 10, height: 8,
-  });
-  t.deepEqual(alignRedactionArea({
-    x: 4, y: 6, width: 10, height: 2,
-  }), {
-    x: 4, y: 6, width: 10, height: 2,
-  });
-  t.deepEqual(alignRedactionArea({
-    x: -1, y: 0.5, width: 3, height: 1,
-  }), {
-    x: 0, y: 0, width: 2, height: 2,
-  });
-});
-
 test('without areas the stream passes through', t => {
-  t.deepEqual(getRedactionFilters([], '0:v', 'out'), ['[0:v]null[out]']);
-  const empty: VideoRedaction = {
-    ...area, width: 0, mode: 'box', strength: 1,
-  };
-  t.deepEqual(getRedactionFilters([empty], '0:v', 'out'), ['[0:v]null[out]']);
+  t.deepEqual(getRedactionFilters({width: frameWidth, height: frameHeight, areas: []}, '0:v', 'out'), ['[0:v]null[out]']);
 });
 
-test('areas are chained in order', t => {
-  const filters = getRedactionFilters([
-    {...area, mode: 'box', strength: 1},
-    {...area, mode: 'blur', strength: 6},
-  ], '0:v', 'out');
+const frameSize = {width: frameWidth, height: frameHeight};
+const getFilters = (areas: VideoRedaction[], shownSize = frameSize) => () =>
+  getRedactionFilters({...shownSize, areas}, '0:v', 'out');
 
-  t.deepEqual(filters, [
-    '[0:v]drawbox=x=2:y=4:w=10:h=8:color=black:t=fill[redact1]',
-    '[redact1]split[redactBase1][redactSource1]',
-    '[redactSource1]crop=x=2:y=4:w=\'min(10,iw-2)\':h=\'min(8,ih-4)\':exact=1,gblur=sigma=6[redactPatch1]',
-    '[redactBase1][redactPatch1]overlay=x=2:y=4:format=auto[out]',
+test('an area that cannot be hidden fails instead of being skipped', t => {
+  t.throws(getFilters([{
+    ...area, width: 0, mode: 'box', strength: 1,
+  }]));
+  t.throws(getFilters([{
+    ...area, height: -4, mode: 'box', strength: 1,
+  }]));
+  t.throws(getFilters([{
+    ...area, x: NaN, mode: 'box', strength: 1,
+  }]));
+  t.throws(getFilters([{...area, mode: 'blur', strength: 0}]));
+  t.throws(getFilters([{...area, mode: 'smudge' as RedactionMode, strength: 4}]));
+});
+
+test('an area outside the size it was measured in fails', t => {
+  t.throws(getFilters([{
+    ...area, x: 60, mode: 'box', strength: 1,
+  }]));
+  t.throws(getFilters([{
+    ...area, y: -1, mode: 'box', strength: 1,
+  }]));
+  t.throws(getFilters([{...area, mode: 'box', strength: 1}], {width: 0, height: 0}));
+});
+
+test('every area is hidden when there are several', async t => {
+  const second = {
+    x: 40, y: 30, width: 12, height: 10,
+  };
+  const redacted = await renderFrame([
+    {...area, mode: 'box', strength: 1},
+    {...second, mode: 'box', strength: 1},
   ]);
+  const visible: string[] = [];
+
+  forEachPixel((x, y) => {
+    const isInSecond = x >= 40 && x < 52 && y >= 30 && y < 40;
+    if ((isInGrownArea(x, y) || isInSecond) && redacted(x, y) > 2) {
+      visible.push(`${x},${y}`);
+    }
+  });
+
+  t.deepEqual(visible, []);
 });
 
 test('black box covers the whole area and nothing else', async t => {
@@ -143,8 +171,8 @@ test('blur changes an area at the edge of an odd-sized frame and leaves the rest
     x: 54, y: 5, width: 9, height: 7,
   };
   const isInGrownEdgeArea = (x: number, y: number) => x >= 54 && y >= 4 && y < 12;
-  const original = await renderFrame([], width, height);
-  const redacted = await renderFrame([{...edgeArea, mode: 'blur', strength: 3}], width, height);
+  const original = await renderFrame([], {width, height});
+  const redacted = await renderFrame([{...edgeArea, mode: 'blur', strength: 3}], {width, height});
   let changedInArea = 0;
   const changedOutside: string[] = [];
 
@@ -162,4 +190,34 @@ test('blur changes an area at the edge of an odd-sized frame and leaves the rest
 
   t.true(changedInArea > 40, `only ${changedInArea} pixels changed`);
   t.deepEqual(changedOutside, []);
+});
+
+test('areas measured on a video with non-square pixels cover the same part of the stored frame', async t => {
+  // A 64x48 frame with 4:3 pixels, which the editor shows 85 pixels wide.
+  const frame = {sar: '4/3', shownSize: {width: 85, height: 48}};
+  // Shown x 40–59 is stored x 30.1–45.2. Grown to even edges, it covers stored x 30–45.
+  const shownArea = {
+    x: 40, y: 8, width: 20, height: 10,
+  };
+  const isInStoredArea = (x: number, y: number) => x >= 30 && x < 46 && y >= 8 && y < 18;
+  const original = await renderFrame([], frame);
+
+  for (const mode of ['box', 'blur'] as const) {
+    const redacted = await renderFrame([{...shownArea, mode, strength: 3}], frame);
+    const visibleInArea: string[] = [];
+    const changedOutside: string[] = [];
+
+    forEachPixel((x, y) => {
+      if (isInStoredArea(x, y) && mode === 'box' && redacted(x, y) > 2) {
+        visibleInArea.push(`${x},${y}`);
+      }
+
+      if (!isInStoredArea(x, y) && redacted(x, y) !== original(x, y)) {
+        changedOutside.push(`${x},${y}`);
+      }
+    });
+
+    t.deepEqual(visibleInArea, [], `${mode} leaves part of the area visible`);
+    t.deepEqual(changedOutside, [], `${mode} changes pixels outside the area`);
+  }
 });

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import tempy from 'tempy';
 import PCancelable from 'p-cancelable';
-import type {TimelineClip, VideoRedaction} from '../common/types';
+import type {TimelineClip, VideoRedactions} from '../common/types';
 import {convert} from './process';
 import {getRedactionFilters, videoEncodingArgs} from './redaction';
 
@@ -26,13 +26,13 @@ const atempo = (speed: number) => {
 export const renderTimeline = PCancelable.fn(async ({
   inputPath,
   clips,
-  redactions = [],
+  redactions,
   hasAudio,
   onProgress,
 }: {
   inputPath: string;
   clips: TimelineClip[];
-  redactions?: VideoRedaction[];
+  redactions?: VideoRedactions | undefined;
   hasAudio: boolean;
   onProgress: (progress: number, estimate?: string) => void;
 }, onCancel: PCancelable.OnCancelFunction) => {
@@ -44,7 +44,7 @@ export const renderTimeline = PCancelable.fn(async ({
   let clipSources = clips.map(() => '0:v');
 
   // Redact once, before the clips are cut, then hand each clip its own copy of the redacted video.
-  if (redactions.length > 0) {
+  if (redactions?.areas.length) {
     filters.push(...getRedactionFilters(redactions, '0:v', 'redacted'));
     clipSources = clips.length === 1 ? ['redacted'] : clips.map((_clip, index) => `source${index}`);
 

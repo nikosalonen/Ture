@@ -6,7 +6,7 @@ import tempy from 'tempy';
 import type {VideoRedaction} from '../main/common/types';
 import {renderRedactions} from '../main/converters/redaction';
 import {renderTimeline} from '../main/converters/timeline';
-import {getVideoMetadata} from './helpers/video-utils';
+import {createBrighteningVideo, getGrayPixel, getVideoMetadata} from './helpers/video-utils';
 import {almostEquals} from './helpers/assertions';
 
 const ffmpegPath = require('ffmpeg-static') as string;
@@ -15,6 +15,8 @@ const input = path.resolve(__dirname, 'fixtures', 'input@2x.mp4');
 const box: VideoRedaction = {
   x: 101, y: 61, width: 300, height: 200, mode: 'box', strength: 1,
 };
+// The fixture's pixels are square, so the editor shows it at its stored size.
+const fixtureSize = {width: 3358, height: 1874};
 
 // Returns the brightest pixel inside the box (shrunk a little, since video compression blurs its edges)
 // in the frame at `time`.
@@ -54,9 +56,10 @@ test('renderRedactions hides the area for the whole video and keeps its length a
 
   const outputPath = await renderRedactions({
     inputPath: shortInput,
-    redactions: [box],
+    redactions: {...fixtureSize, areas: [box]},
     hasAudio: true,
-    duration: 2,
+    startTime: 0,
+    endTime: 2,
     onProgress() {},
   });
 
@@ -72,14 +75,49 @@ test('renderRedactions hides the area for the whole video and keeps its length a
   }
 });
 
+test('renderRedactions keeps only the exported range', async t => {
+  const inputPath = await createBrighteningVideo();
+  const outputPath = await renderRedactions({
+    inputPath,
+    redactions: {
+      width: 320,
+      height: 240,
+      areas: [{
+        x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
+      }],
+    },
+    hasAudio: true,
+    startTime: 0.5,
+    endTime: 1.5,
+    onProgress() {},
+  });
+
+  try {
+    const metadata = await getVideoMetadata(outputPath);
+    t.true(metadata.hasAudio);
+    t.true(almostEquals(metadata.duration, 1, 0.1), `${metadata.duration} s long`);
+    // 0.1 s into the result is 0.6 s into the source, which is much brighter than the source at 0.1 s.
+    const pixel = await getGrayPixel(outputPath, 200, 150, 0.1);
+    t.true(almostEquals(pixel, await getGrayPixel(inputPath, 200, 150, 0.6), 2), `gray ${pixel}`);
+    t.true(pixel > await getGrayPixel(inputPath, 200, 150, 0.1) + 30, `gray ${pixel}`);
+    t.true(await getGrayPixel(outputPath, 50, 40, 0.1) < 10);
+  } finally {
+    await fs.promises.unlink(outputPath);
+    await fs.promises.unlink(inputPath);
+  }
+});
+
 test('renderTimeline hides the area in every clip', async t => {
   const outputPath = await renderTimeline({
     inputPath: input,
     hasAudio: false,
     onProgress() {},
-    redactions: [box, {
-      ...box, x: 600, mode: 'pixelate', strength: 16,
-    }],
+    redactions: {
+      ...fixtureSize,
+      areas: [box, {
+        ...box, x: 600, mode: 'pixelate', strength: 16,
+      }],
+    },
     clips: [
       {
         id: 'first', startTime: 0, endTime: 1, speed: 2,
@@ -98,5 +136,36 @@ test('renderTimeline hides the area in every clip', async t => {
     t.true(await getBrightestPixelInBox(outputPath, 1.2) < 30);
   } finally {
     await fs.promises.unlink(outputPath);
+  }
+});
+
+test('renderTimeline hides the area in a single clip and keeps its audio', async t => {
+  const inputPath = await createBrighteningVideo();
+  const outputPath = await renderTimeline({
+    inputPath,
+    hasAudio: true,
+    onProgress() {},
+    redactions: {
+      width: 320,
+      height: 240,
+      areas: [{
+        x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
+      }],
+    },
+    clips: [{
+      id: 'only', startTime: 0.5, endTime: 1.5, speed: 1,
+    }],
+  });
+
+  try {
+    const metadata = await getVideoMetadata(outputPath);
+    t.true(metadata.hasAudio);
+    t.true(almostEquals(metadata.duration, 1, 0.1), `${metadata.duration} s long`);
+    // The area is bright in the source at this point, so a dark pixel means it was hidden.
+    t.true(await getGrayPixel(inputPath, 50, 40, 1) > 50);
+    t.true(await getGrayPixel(outputPath, 50, 40, 0.5) < 10);
+  } finally {
+    await fs.promises.unlink(outputPath);
+    await fs.promises.unlink(inputPath);
   }
 });

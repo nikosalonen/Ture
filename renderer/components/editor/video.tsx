@@ -76,7 +76,10 @@ const Video = () => {
     await popupMenu([{
       label: 'Snapshot',
       click() {
-        ipc.callMain('save-snapshot', {time: video.currentTime, redactions: getVideoRedactions()});
+        ipc.callMain('save-snapshot', {
+          time: video.currentTime,
+          redactions: getVideoRedactions({width: videoMetadataContainer.width, height: videoMetadataContainer.height}),
+        });
       },
     }]);
 

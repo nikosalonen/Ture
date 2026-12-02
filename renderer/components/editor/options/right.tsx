@@ -131,7 +131,7 @@ const ConvertButton = () => {
   const {filePath} = useEditorWindowState();
   const {startTime, endTime} = VideoTimeContainer.useContainer();
   const {isMuted} = VideoControlsContainer.useContainer();
-  const {hasAudio} = VideoMetadataContainer.useContainer();
+  const {hasAudio, width: videoWidth, height: videoHeight} = VideoMetadataContainer.useContainer();
   const {clips, isEdited} = TimelineContainer.useContainer();
   const {redactions, getVideoRedactions} = RedactionContainer.useContainer();
   const {updatePluginUsage} = useEditorOptions();
@@ -161,7 +161,7 @@ const ConvertButton = () => {
           shouldMute: isMuted,
           hasAudio,
           clips: isEdited ? clips : undefined,
-          redactions: redactions.length > 0 ? getVideoRedactions() : undefined,
+          redactions: redactions.length > 0 ? getVideoRedactions({width: videoWidth, height: videoHeight}) : undefined,
           shouldCrop,
           editService: options.editPlugin
             ? {

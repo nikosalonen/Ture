@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {execa} from 'execa';
 import tempy from 'tempy';
 import type {Video} from '../video';
-import type {VideoRedaction} from '../common/types';
+import type {VideoRedactions} from '../common/types';
 import {getRedactionFilters} from '../converters/redaction';
 import {generateTimestampedName} from './timestamped-name';
 import ffmpegPath from './ffmpeg-path';
@@ -44,7 +44,7 @@ export const generatePreviewImage = async (filePath: string): Promise<{path: str
   }
 };
 
-export const saveSnapshot = async (video: Video, time: number, redactions: VideoRedaction[] = []) => {
+export const saveSnapshot = async (video: Video, time: number, redactions?: VideoRedactions) => {
   const {filePath: outputPath} = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow()!, {
     defaultPath: generateTimestampedName('Snapshot', '.jpg'),
   });
@@ -53,7 +53,7 @@ export const saveSnapshot = async (video: Video, time: number, redactions: Video
     await execa(ffmpegPath, [
       '-i', video.filePath,
       '-ss', time.toString(),
-      ...(redactions.length > 0
+      ...(redactions?.areas.length
         ? ['-filter_complex', getRedactionFilters(redactions, '0:v', 'snapshot').join(';'), '-map', '[snapshot]']
         : []),
       '-vframes', '1',

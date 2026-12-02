@@ -28,7 +28,7 @@ export type ConversionOptions = {
   shouldMute: boolean;
   hasAudio?: boolean;
   clips?: TimelineClip[];
-  redactions?: VideoRedaction[];
+  redactions?: VideoRedactions;
   editService?: EditServiceInfo;
 };
 
@@ -41,8 +41,9 @@ export type TimelineClip = {
 
 export type RedactionMode = 'pixelate' | 'blur' | 'box';
 
-// An area hidden in every frame of the export. The area is in source video pixels. `strength` is the
-// block size for pixelate and the blur radius, also in source video pixels.
+// An area hidden in every frame of the export, measured in pixels of the video as the editor shows it.
+// `strength` is the block size for pixelate and the blur's standard deviation (sigma), in pixels of the
+// stored frame. Box ignores it.
 export type VideoRedaction = {
   x: number;
   y: number;
@@ -50,6 +51,15 @@ export type VideoRedaction = {
   height: number;
   mode: RedactionMode;
   strength: number;
+};
+
+// `width` and `height` are the size the editor shows the video at, which the areas are measured in.
+// When a video's pixels aren't square, the stored frame has a different size, so the filters scale
+// each area to it.
+export type VideoRedactions = {
+  width: number;
+  height: number;
+  areas: VideoRedaction[];
 };
 
 export enum ExportStatus {

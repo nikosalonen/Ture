@@ -1,12 +1,12 @@
 import {createContainer} from 'unstated-next';
 import {useState} from 'react';
-import type {RedactionMode, VideoRedaction} from 'common/types';
-import type {Area} from 'common/screenshot-canvas';
+import type {RedactionMode, VideoRedaction, VideoRedactions} from 'common/types';
+import type {Area, Size} from 'common/screenshot-canvas';
 
 // The id only keys the overlay's elements. It isn't sent with the export.
 export type EditorRedaction = VideoRedaction & {id: string};
 
-// Areas hidden in every frame of the export, in source video pixels.
+// Holds the areas hidden in every frame of the export, in pixels of the video as the editor shows it.
 const useRedactions = () => {
   const [redactions, setRedactions] = useState<EditorRedaction[]>([]);
   const [isRedacting, setIsRedacting] = useState(false);
@@ -23,7 +23,12 @@ const useRedactions = () => {
     setRedactions(list => list.filter(redaction => redaction.id !== id));
   };
 
-  const getVideoRedactions = (): VideoRedaction[] => redactions.map(({id, ...redaction}) => redaction);
+  // `size` is the video's size in the editor, which the areas are measured in.
+  const getVideoRedactions = ({width, height}: Size): VideoRedactions => ({
+    width,
+    height,
+    areas: redactions.map(({id, ...redaction}) => redaction),
+  });
 
   const clear = () => {
     setRedactions([]);

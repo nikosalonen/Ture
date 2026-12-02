@@ -6,12 +6,12 @@ import PCancelable from 'p-cancelable';
 import prettyBytes from 'pretty-bytes';
 import type TypedEventEmitter from 'typed-emitter';
 import {Format, type ConversionOptions} from './common/types';
-import {getTimelineDuration} from './common/timeline';
 import type {Video} from './video';
 import {convertTo} from './converters';
 import {notify} from './utils/notifications';
 import {renderTimeline} from './converters/timeline';
 import {renderRedactions} from './converters/redaction';
+import {planEditPass} from './converters/edit-pass';
 import {copyFilesToClipboard} from './utils/clipboard';
 
 // A conversion object describes the process of converting a video or recording
@@ -137,31 +137,28 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
 
   private readonly start = () => {
     this.conversionProcess = PCancelable.fn(async (onCancel: PCancelable.OnCancelFunction) => {
-      const {startTime: initialStartTime, endTime: initialEndTime} = this.options;
-      let inputPath = this.video.filePath;
-      let startTime = initialStartTime;
-      let endTime = initialEndTime;
-      const redactions = this.options.redactions ?? [];
+      const {startTime: initialStartTime, endTime: initialEndTime, clips, redactions} = this.options;
+      const {pass, startTime, endTime} = planEditPass(this.options);
       const hasAudio = Boolean(this.options.hasAudio && !this.options.shouldMute);
+      let inputPath = this.video.filePath;
 
-      if (this.options.clips?.length) {
+      if (pass === 'timeline') {
         const timelineProcess = renderTimeline({
           inputPath,
-          clips: this.options.clips,
+          clips: clips!,
           redactions,
           hasAudio,
           onProgress: (progress, estimate) => this.onConversionProgress('Applying edits', progress, estimate),
         });
         onCancel(() => timelineProcess.cancel());
         inputPath = await timelineProcess;
-        startTime = 0;
-        endTime = getTimelineDuration(this.options.clips);
-      } else if (redactions.length > 0) {
+      } else if (pass === 'redactions') {
         const redactionProcess = renderRedactions({
           inputPath,
-          redactions,
+          redactions: redactions!,
           hasAudio,
-          duration: initialEndTime,
+          startTime: initialStartTime,
+          endTime: initialEndTime,
           onProgress: (progress, estimate) => this.onConversionProgress('Hiding areas', progress, estimate),
         });
         onCancel(() => redactionProcess.cancel());
