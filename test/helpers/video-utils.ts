@@ -51,7 +51,7 @@ export const getVideoMetadata = async (path: string): Promise<{
   throw new Error('Expected ffmpeg to fail without an output file');
 };
 
-// A 320x240 video, two seconds of gray that brightens steadily, with a tone. Each frame shows its own
+// A 320x240 video, two seconds of gray that brightens steadily from mid-dark, with a tone. Each frame shows its own
 // time, so a check can tell which part of the source ended up where.
 export const createBrighteningVideo = async () => {
   const outputPath = tempy.file({extension: 'mp4'});
@@ -59,7 +59,7 @@ export const createBrighteningVideo = async () => {
     '-f',
     'lavfi',
     '-i',
-    'color=c=black:s=320x240:r=60:d=2,format=yuv420p,geq=lum=\'T*100\':cb=128:cr=128',
+    'color=c=black:s=320x240:r=60:d=2,format=yuv420p,geq=lum=\'60+T*80\':cb=128:cr=128',
     '-f',
     'lavfi',
     '-i',

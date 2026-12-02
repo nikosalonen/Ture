@@ -1,9 +1,10 @@
 import {app, BrowserWindow, dialog} from 'electron';
 import fs from 'node:fs';
-import type {EditorWindowState, VideoRedactions} from '../common/types';
+import type {EditorWindowState, SaveSnapshotRequest} from '../common/types';
 import type {Video} from '../video';
 import {MenuItemId} from '../menus/utils';
 import {saveSnapshot} from '../utils/image-preview';
+import {showError} from '../utils/errors';
 import KapWindow from './kap-window';
 import {windowManager} from './manager';
 import {EDITOR_MIN_HEIGHT, EDITOR_MIN_WIDTH} from './editor-size';
@@ -106,8 +107,12 @@ const open = async (video: Video) => {
     editors.delete(video.filePath);
   });
 
-  editorKapWindow.answerRenderer('save-snapshot', ({time, redactions}: {time: number; redactions?: VideoRedactions}) => {
-    saveSnapshot(video, time, redactions);
+  editorKapWindow.answerRenderer('save-snapshot', async ({time, redactions}: SaveSnapshotRequest) => {
+    try {
+      await saveSnapshot(video, time, redactions);
+    } catch (error) {
+      await showError(error as Error, {title: 'Could not save the snapshot'});
+    }
   });
 };
 

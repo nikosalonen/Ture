@@ -52,6 +52,8 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   private areOutputActionsDisabled = false;
   private error?: Error | undefined;
   private readonly description: string;
+  // The export's own preview, so it hides the same areas as the export.
+  private previewImage?: {path: string; data: string} | undefined;
 
   private readonly _start = PCancelable.fn(async (onCancel: OnCancelFunction) => {
     this.error = undefined;
@@ -84,7 +86,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   ) {
     super();
     Export.addExport(this);
-    video.generatePreviewImage();
+    void this.loadPreviewImage();
 
     this.description = `${this.conversionOptions.width} x ${this.conversionOptions.height} at ${this.conversionOptions.fps} FPS`;
 
@@ -136,6 +138,10 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
     return filePath && ((this.options.extras['targetFilePath'] as string) ?? filePath);
   }
 
+  private async loadPreviewImage() {
+    this.previewImage = await this.video.generatePreviewImage(this.conversionOptions.redactions);
+  }
+
   get data(): ExportState {
     return {
       title: this.title,
@@ -145,7 +151,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
       status: this.status,
       message: this.text,
       progress: this.percentage ?? 0,
-      image: this.video.previewImage?.data,
+      image: this.previewImage?.data,
       id: this.id,
       filePath: this.conversion?.convertedFilePath,
       error: this.error,

@@ -62,6 +62,12 @@ export type VideoRedactions = {
   areas: VideoRedaction[];
 };
 
+// What the editor sends to save a snapshot of the frame at `time`, in seconds.
+export type SaveSnapshotRequest = {
+  time: number;
+  redactions?: VideoRedactions;
+};
+
 export enum ExportStatus {
   inProgress = 'inProgress',
   failed = 'failed',

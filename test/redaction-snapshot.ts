@@ -4,7 +4,7 @@ import test from 'ava';
 import sinon from 'sinon';
 import tempy from 'tempy';
 import type {Video} from '../main/video';
-import {saveSnapshot} from '../main/utils/image-preview';
+import {generatePreviewImage, saveSnapshot} from '../main/utils/image-preview';
 import {createBrighteningVideo, getGrayPixel} from './helpers/video-utils';
 import {almostEquals} from './helpers/assertions';
 
@@ -30,6 +30,45 @@ test('a snapshot hides the areas', async t => {
     t.true(almostEquals(await getGrayPixel(outputPath, 200, 150), await getGrayPixel(inputPath, 200, 150, 1), 4));
   } finally {
     await fs.promises.rm(outputPath, {force: true});
+    await fs.promises.unlink(inputPath);
+  }
+});
+
+test('a snapshot replaces the file the user chose to overwrite', async t => {
+  const inputPath = await createBrighteningVideo();
+  const outputPath = tempy.file({extension: 'jpg'});
+  await fs.promises.writeFile(outputPath, 'an older file');
+  (BrowserWindow as any).getFocusedWindow = () => undefined;
+  (dialog as any).showSaveDialog = sinon.fake.resolves({filePath: outputPath});
+
+  try {
+    await saveSnapshot({filePath: inputPath} as Video, 1);
+
+    // JPEG files start with the bytes FF D8.
+    const saved = await fs.promises.readFile(outputPath);
+    t.deepEqual([...saved.subarray(0, 2)], [0xFF, 0xD8]);
+  } finally {
+    await fs.promises.rm(outputPath, {force: true});
+    await fs.promises.unlink(inputPath);
+  }
+});
+
+test('the preview image of an export hides its areas', async t => {
+  const inputPath = await createBrighteningVideo();
+  const preview = await generatePreviewImage(inputPath, {
+    width: 320,
+    height: 240,
+    areas: [{
+      x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
+    }],
+  });
+
+  try {
+    t.truthy(preview);
+    t.true(await getGrayPixel(preview!.path, 200, 150) > 30);
+    t.true(await getGrayPixel(preview!.path, 50, 40) < 10);
+  } finally {
+    await fs.promises.rm(preview?.path ?? '', {force: true});
     await fs.promises.unlink(inputPath);
   }
 });

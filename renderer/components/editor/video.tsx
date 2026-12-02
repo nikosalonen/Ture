@@ -1,5 +1,6 @@
 import {useRef, useEffect, useState} from 'react';
 import useEditorWindowState from 'hooks/editor/use-editor-window-state';
+import type {SaveSnapshotRequest} from 'common/types';
 import {ipcRenderer as ipc} from '../../utils/ipc';
 import {popupMenu} from '../../utils/menu-actions';
 import VideoTimeContainer from './video-time-container';
@@ -76,10 +77,11 @@ const Video = () => {
     await popupMenu([{
       label: 'Snapshot',
       click() {
-        ipc.callMain('save-snapshot', {
+        const request: SaveSnapshotRequest = {
           time: video.currentTime,
           redactions: getVideoRedactions({width: videoMetadataContainer.width, height: videoMetadataContainer.height}),
-        });
+        };
+        ipc.callMain('save-snapshot', request);
       },
     }]);
 
