@@ -14,13 +14,19 @@ import {
 import VideoMetadataContainer from './video-metadata-container';
 import RedactionContainer from './redaction-container';
 
-// Shorter drags, in source video pixels, count as clicks and add nothing.
+// Shorter drags, in pixels of the video as the editor shows it, count as clicks and add nothing.
 const minimumSize = 2;
 
-// Shrinks the area to one pixel per block, at most halving it per step. A smoothed draw at half size
-// averages each 2x2 group of pixels, while one big step samples only a few pixels per block and gives
-// harsh blocks that flicker during playback. The export averages every pixel, like this does.
-const drawPixelated = (canvas: HTMLCanvasElement, scratch: HTMLCanvasElement, video: HTMLVideoElement, area: Area, strength: number) => {
+// Shrinks the area to one pixel per block, at most halving it per step. One big downscale samples only
+// a few pixels per block, which gives harsh blocks that flicker during playback, so halving steps blend
+// each block more evenly. This is a close preview, not an exact match: the export's blocks are a fixed
+// size from the area's corner, while these stretch to fill the area.
+const drawPixelated = (
+  {canvas, scratch}: {canvas: HTMLCanvasElement; scratch: HTMLCanvasElement},
+  video: HTMLVideoElement,
+  area: Area,
+  strength: number,
+) => {
   const columns = Math.max(1, Math.round(area.width / strength));
   const rows = Math.max(1, Math.round(area.height / strength));
   let width = Math.max(columns, Math.ceil(area.width / 2));
@@ -73,14 +79,15 @@ const PixelatePreview = ({video, area, strength}: {video: HTMLVideoElement; area
     const scratch = document.createElement('canvas');
     let frameRequest: number | undefined;
     const draw = () => {
-      drawPixelated(canvas, scratch, video, {
+      drawPixelated({canvas, scratch}, video, {
         x, y, width, height,
       }, strength);
     };
 
+    // Asks for the next frame before drawing, so one failed draw doesn't stop the preview.
     const onFrame = () => {
-      draw();
       frameRequest = video.requestVideoFrameCallback(onFrame);
+      draw();
     };
 
     draw();
@@ -108,7 +115,7 @@ const PixelatePreview = ({video, area, strength}: {video: HTMLVideoElement; area
   );
 };
 
-// Keeps the video element's box, relative to the overlay, up to date as the window resizes.
+// Keeps the video element's box, relative to the overlay, up to date when either one changes size.
 const useVideoBox = (video: HTMLVideoElement | undefined, overlay: HTMLDivElement | undefined) => {
   const [box, setBox] = useState<Rectangle>();
 
@@ -212,7 +219,7 @@ const RedactionOverlay = ({video}: {video?: HTMLVideoElement}) => {
       return;
     }
 
-    // Whole source pixels, rounded outward and kept inside the frame.
+    // Whole pixels of the shown video, rounded outward and kept inside the frame.
     const area = getCanvasAreaFromImageArea(getAreaBetweenPoints(start, getPoint(event)), {x: 0, y: 0, ...size}, size);
     if (area && area.width >= minimumSize && area.height >= minimumSize) {
       add(area);
@@ -284,6 +291,11 @@ const RedactionOverlay = ({video}: {video?: HTMLVideoElement}) => {
         }
 
         .redaction.box {
+          background: #000;
+        }
+
+        /* Covers the area until the preview has drawn a frame, so the video never shows through. */
+        .redaction.pixelate {
           background: #000;
         }
 

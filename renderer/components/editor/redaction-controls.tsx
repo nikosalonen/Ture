@@ -44,6 +44,8 @@ const RedactionControls = () => {
                 type='range'
                 min='4'
                 max='48'
+                // Only even sizes, since ffmpeg rounds odd block sizes down to even on most videos.
+                step='2'
                 value={strength}
                 onChange={event => {
                   setStrength(Number(event.target.value));
