@@ -39,7 +39,7 @@ Ture's update check reads `releases/latest`, which skips drafts and pre-releases
 
 ### Raising the minimum macOS version
 
-When a release raises `mac.minimumSystemVersion` in `package.json`, put this line in its release notes, with the new minimum:
+When a release needs a newer macOS than older releases did, put this line in its release notes, with the minimum from `mac.minimumSystemVersion` in `package.json`. Keep the line in every later release too: older versions read only the latest release, so a release without it is offered on every macOS. Since Ture 6, every release needs it with 26.0:
 
 ```markdown
 <!-- kap-minimum-macos: 26.0 -->

@@ -8,7 +8,7 @@ Ture is a lightweight macOS screen recorder and screenshot tool that lives in th
 
 [![Latest release](https://img.shields.io/github/v/release/nikosalonen/Ture?label=release)](https://github.com/nikosalonen/Ture/releases)
 [![CI](https://github.com/nikosalonen/Ture/actions/workflows/ci.yml/badge.svg)](https://github.com/nikosalonen/Ture/actions/workflows/ci.yml)
-[![macOS](https://img.shields.io/badge/macOS-13%2B-blue)](#compatibility)
+[![macOS](https://img.shields.io/badge/macOS-26%2B-blue)](#compatibility)
 [![Apple Silicon arm64](https://img.shields.io/badge/Apple%20Silicon-arm64-informational)](#download)
 [![License](https://img.shields.io/github/license/nikosalonen/Ture)](LICENSE.md)
 
@@ -37,6 +37,7 @@ Ture keeps Kap's capture and editing workflow and runs natively on Apple Silicon
 
 - Menu-bar screen recording workflow with crop area selection, window/app selection, multi-display cropper windows, countdown, cursor options, click highlighting, and recording shortcuts.
 - Screenshot mode from the capture overlay, including native macOS selection behavior and Command+C direct-to-clipboard capture.
+- Redaction: hide parts of a screenshot, or an area in every frame of a video export, with pixelate, blur or a black box.
 - Timeline editor with click-to-seek playback, play/pause, five-second skip controls, Space-bar playback, splitting, trimming, deleting, copying, pasting, cutting, and duplicating.
 - Freeze Frame support that inserts an adjustable still-image clip at the selected frame.
 - Clip controls for speed, brightness, contrast, and saturation with edited video/GIF export.
@@ -67,7 +68,9 @@ Ture keeps Kap's capture and editing workflow and runs natively on Apple Silicon
 
 ## Usage Overview
 
-Open Ture from the menu bar, choose a crop or target window, then use the Record/Camera control to capture video or a screenshot. Finished recordings open in the editor, where you can trim, split, add freeze frames, adjust clips, preview playback, and export. Screenshots can be saved, copied, or edited from the screenshot preview workflow.
+Open Ture from the menu bar, choose a crop or target window, then use the Record/Camera control to capture video or a screenshot. Finished recordings open in the editor, where you can trim, split, add freeze frames, adjust clips, hide areas with **Redact**, preview playback, and export. Screenshots can be saved, copied, or edited from the screenshot preview workflow, including **Redact** to hide parts of the image.
+
+For passwords, keys and other secrets, use the Black box mode: pixelated or blurred text can sometimes be recovered.
 
 For audio recording, grant Microphone permission and choose an input in Preferences. For system audio, install a loopback device and select it as the audio input.
 
@@ -96,7 +99,7 @@ Install and run:
 
 ```bash
 git clone https://github.com/nikosalonen/Ture.git
-cd NewKap
+cd Ture
 nvm use
 pnpm install --frozen-lockfile
 unset ELECTRON_RUN_AS_NODE
@@ -198,4 +201,4 @@ Ture is released under the [MIT License](LICENSE.md).
 
 ## Credits
 
-Ture builds on the original [Kap](https://github.com/wulkano/Kap) project and the work of Wulkano contributors, Kap maintainers, and plugin authors. This fork continues [MuntasirMalek/NewKap](https://github.com/MuntasirMalek/NewKap) and [jacobpowaza/NewKap](https://github.com/jacobpowaza/NewKap), and focuses on keeping Ture usable on modern macOS while preserving the lightweight workflow that made Ture useful.
+Ture builds on the original [Kap](https://github.com/wulkano/Kap) project and the work of Wulkano contributors, Kap maintainers, and plugin authors. This fork continues [MuntasirMalek/NewKap](https://github.com/MuntasirMalek/NewKap) and [jacobpowaza/NewKap](https://github.com/jacobpowaza/NewKap), and focuses on keeping Ture usable on modern macOS while preserving the lightweight workflow that made Kap useful.
