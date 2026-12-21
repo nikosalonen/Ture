@@ -117,6 +117,7 @@
   },
   "build": {
     "appId": "com.wulkano.kap",
+    "copyright": "Copyright © Kap and Ture contributors",
     "afterPack": "./scripts/after-pack.js",
     "protocols": {
       "name": "kap",

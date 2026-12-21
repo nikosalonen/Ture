@@ -14,6 +14,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {mark} from './utils/perf';
 import {listenToSignalFirst} from './utils/signals';
 import {setupRendererApi} from './renderer-api';
+import {REPO_URL} from './utils/repository';
 
 mark('main module entered');
 
@@ -119,7 +120,11 @@ app.on('window-all-closed', () => {
   app.setAboutPanelOptions({
     applicationName: 'Ture',
     applicationVersion: app.getVersion(),
-    copyright: 'Copyright © Kap Contributors',
+    // The build number is the version again. An empty one keeps macOS from
+    // showing "6.1.1 (6.1.1)".
+    version: '',
+    credits: `Ture started as a fork of Kap by Wulkano.\n${REPO_URL.replace(/^https:\/\//, '')}`,
+    copyright: 'Copyright © Kap and Ture contributors',
   });
 
   const tray = new Tray(path.join(__dirname, '..', 'static', 'menubarDefaultTemplate.png'));
