@@ -32,7 +32,8 @@ export const tildifyText = (text: string, homeDirectory: string) => {
   }
 
   const escapedHome = home.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
-  // The lookahead keeps /Users/kap from matching the start of /Users/kapture.
+  // The lookahead stops /Users/kap from matching inside another name, such as
+  // /Users/kapture or /Users/kap-old.
   return text.replaceAll(new RegExp(String.raw`${escapedHome}(?![\w.-])`, 'g'), '~');
 };
 

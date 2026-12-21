@@ -41,3 +41,7 @@ test('tildifyText leaves other paths and unknown home folders alone', t => {
   t.is(tildifyText('/Users/kap/Movies', '/'), '/Users/kap/Movies');
   t.is(tildifyText('/Users/k.p/Movies and /Users/kxp/Movies', '/Users/k.p'), '~/Movies and /Users/kxp/Movies');
 });
+
+test('tildifyText handles a home folder with a trailing slash and paths inside brackets', t => {
+  t.is(tildifyText('    at run (/Users/kap/dev/ture/main/export.ts:10:5)', `${home}/`), '    at run (~/dev/ture/main/export.ts:10:5)');
+});

@@ -120,6 +120,16 @@ test('Ignore This Version stops the automatic check from offering that release',
   t.true(electron.dialog.showMessageBox.notCalled);
 });
 
+test('Not Now doesn\'t ignore the release', async t => {
+  givenMacosVersion('26.1');
+  fakeGot.resolves({body: release99});
+
+  await checkForUpdates();
+
+  t.is(electron.dialog.showMessageBox.lastArg.message, 'Update Available');
+  t.is(updaterState.get('ignoredVersion'), '');
+});
+
 test('Check for Updates still offers an ignored release', async t => {
   givenMacosVersion('26.1');
   updaterState.set('ignoredVersion', '99.0.0');

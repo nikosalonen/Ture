@@ -1,16 +1,13 @@
 import process from 'node:process';
 import path from 'node:path';
-import {homedir} from 'node:os';
 import {app} from 'electron';
 import ensureError from 'ensure-error';
 import cleanStack from 'clean-stack';
 import {windowManager} from '../windows/manager';
-import {tildifyText} from '../common/tildify';
 import type {InstalledPlugin} from '../plugins/plugin';
 import {copyTextToClipboard} from './clipboard';
 import {openNewGitHubIssue} from './github-issue';
-import {getDisplayedMacosVersion} from './system-version';
-import {REPO_URL} from './repository';
+import {getErrorIssue, isThirdPartyPlugin} from './error-issue';
 
 const ERRORS_TO_IGNORE = [
   /net::ERR_CONNECTION_TIMED_OUT/,
@@ -26,33 +23,6 @@ const shouldIgnoreError = (errorText: string) => ERRORS_TO_IGNORE.some(regex => 
 const getPrettyStack = (error: Error) => {
   const pluginsPath = path.join(app.getPath('userData'), 'plugins', 'node_modules');
   return cleanStack(error.stack ?? '', {pretty: true, basePath: pluginsPath});
-};
-
-// GitHub refuses new-issue links longer than about 8,000 characters, and URL
-// encoding can make a stack trace three times longer. The top of the stack is
-// the part that helps, so the issue gets that and Copy Error has the rest.
-const maxStackLengthInIssue = 2000;
-
-const shortenForIssue = (text: string) => text.length > maxStackLengthInIssue
-  ? `${text.slice(0, maxStackLengthInIssue)}\n… (shortened to fit in a link. Copy Error has the full text.)`
-  : text;
-
-const getIssueBody = (title: string, errorStack: string, {isPluginError}: {isPluginError: boolean}) => {
-  // Plugin issues go to the plugin's own repo. Its authors know Kap, so say what Ture is.
-  const appVersion = isPluginError ? `${app.getVersion()} (a fork of Kap)` : app.getVersion();
-
-  return `
-**macOS version:**    ${getDisplayedMacosVersion()}
-**Ture version:**     ${appVersion}
-
-\`\`\`
-${title}
-
-${shortenForIssue(tildifyText(errorStack, homedir()))}
-\`\`\`
-
-<!-- If you have additional information, enter it below. -->
-`;
 };
 
 export const showError = async (
@@ -87,17 +57,11 @@ export const showError = async (
     },
   ];
 
-  // Plugin errors go to the plugin's repo, if its package.json names one on
-  // GitHub. All other errors go to Ture's.
-  const issueRepoUrl = plugin ? plugin.repoUrl : REPO_URL;
-  const openIssueButton = issueRepoUrl && {
+  const issue = getErrorIssue({title, stack: detail, plugin});
+  const openIssueButton = issue && {
     label: 'Open Issue',
-    action() {
-      openNewGitHubIssue({
-        repoUrl: issueRepoUrl,
-        title,
-        body: getIssueBody(title, detail, {isPluginError: Boolean(plugin)}),
-      });
+    async action() {
+      await openNewGitHubIssue(issue);
     },
   };
 
@@ -105,7 +69,9 @@ export const showError = async (
     title,
     detail,
     cancelId: 0,
-    defaultId: openIssueButton ? 2 : 0,
+    // Plugin errors have always made Open Issue the default. Ture's own errors
+    // keep Close, so pressing Return on a full disk doesn't open GitHub.
+    defaultId: openIssueButton && isThirdPartyPlugin(plugin) ? 2 : 0,
     buttons: [...mainButtons, openIssueButton].filter(Boolean),
   });
 };

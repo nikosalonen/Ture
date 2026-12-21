@@ -64,14 +64,16 @@ export const getCheckForUpdatesMenuItem = () => ({
 export const getSendFeedbackMenuItem = () => ({
   id: MenuItemId.sendFeedback,
   label: 'Send Feedback…',
-  click() {
-    openNewGitHubIssue({
+  async click() {
+    await openNewGitHubIssue({
       repoUrl: REPO_URL,
       body: getIssueBody(),
     });
   },
 });
 
+// Keep this in step with .github/ISSUE_TEMPLATE.md, which people see when they
+// open an issue on GitHub.
 const getIssueBody = () => `
 <!--
 Thank you for helping us test Ture. Your feedback helps us make Ture better for everyone!

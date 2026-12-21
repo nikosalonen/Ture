@@ -120,8 +120,8 @@ app.on('window-all-closed', () => {
   app.setAboutPanelOptions({
     applicationName: 'Ture',
     applicationVersion: app.getVersion(),
-    // The build number is the version again. An empty one keeps macOS from
-    // showing "6.1.1 (6.1.1)".
+    // Ture's build number is the same as its version. Without an empty one,
+    // macOS shows the version twice, like "1.2.3 (1.2.3)".
     version: '',
     credits: `Ture started as a fork of Kap by Wulkano.\n${REPO_URL.replace(/^https:\/\//, '')}`,
     copyright: 'Copyright © Kap and Ture contributors',

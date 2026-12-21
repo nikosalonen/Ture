@@ -3,7 +3,7 @@ Thank you for taking the time to report an issue! ❤️
 
 Before you continue, please search the existing issues to avoid duplicates.
 When you're ready to open a new issue, include as much information as possible. You can use the template below for bug reports.
-Send Feedback… in Ture's menu bar menu opens this form with both versions filled in.
+Send Feedback… in Ture's menu bar menu opens a new issue like this one, with both versions filled in.
 
 macOS version:        The output of `sw_vers`. Ture needs an Apple Silicon Mac with macOS 26 or later.
 Ture version:         In About Ture, in the menu bar icon's menu.

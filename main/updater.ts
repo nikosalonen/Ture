@@ -35,6 +35,9 @@ export const updaterState = new Store<{ignoredVersion: string}>({
   defaults: {
     ignoredVersion: '',
   },
+  // The file only remembers one ignored version. Starting over beats an
+  // update check that fails on every run because the file is damaged.
+  clearInvalidConfig: true,
 });
 
 let isChecking = false;
@@ -148,6 +151,7 @@ export const checkForUpdates = async ({silent = true}: {silent?: boolean} = {}) 
       }
 
       if (silent && normalizeReleaseVersion(release.tag_name) === updaterState.get('ignoredVersion')) {
+        console.log(`[updater] ${release.tag_name} is available, but the user chose to ignore it`);
         return;
       }
 
