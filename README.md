@@ -29,6 +29,8 @@ Install:
 
 Ture checks this fork's latest GitHub Release and can open its DMG for you. Use **Check for Updates...** from the application menu or Preferences. The updater does not silently install updates; replace the app in Applications with the downloaded `Ture.app`, and confirm **Open Anyway** once more for the new version.
 
+When Ture offers an update you don't want yet, choose **Ignore This Version**. Ture then stops offering that release on its own, but **Check for Updates...** still shows it, and the next release is offered as usual.
+
 Every release is signed with the same certificate, so Screen Recording and Microphone permissions carry over to the new version.
 
 ## Features

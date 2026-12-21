@@ -7,6 +7,7 @@ import Store from 'electron-store';
 import {isMacosVersion} from '../utils/system-version';
 import {isSafeExternalUrl} from '../common/external-url';
 import {showError} from '../utils/errors';
+import {getGitHubRepoUrl} from '../utils/github-issue';
 import {windowManager} from '../windows/manager';
 import type {RecordService, ShareService, EditService} from './service';
 import PluginConfig from './config';
@@ -35,14 +36,17 @@ class BasePlugin {
     return semver.satisfies(app.getVersion(), this.kapVersion ?? '*') && isMacosVersion(this.macosVersion ?? '*');
   }
 
+  // Where Open Issue sends plugin errors. The homepage can be a website or a
+  // folder in a monorepo, so the repository field comes first. Plugins from the
+  // npms.io search list their links under `links`.
   get repoUrl() {
-    if (!this.link) {
-      return '';
-    }
+    const {repository} = this.json ?? {};
+    const repositoryUrl = typeof repository === 'string' ? repository : repository?.url;
 
-    const url = new URL(this.link);
-    url.hash = '';
-    return url.href;
+    return getGitHubRepoUrl(repositoryUrl)
+      ?? getGitHubRepoUrl(this.json?.['links']?.repository)
+      ?? getGitHubRepoUrl(this.link)
+      ?? '';
   }
 
   get version() {

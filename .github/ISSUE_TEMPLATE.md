@@ -1,24 +1,26 @@
 <!--
 Thank you for taking the time to report an issue! ❤️
 
-Before you continue; please make sure you've searched our existing issues to avoid duplicates. When you're ready to open a new issue include as much information as possible. You can use the handy template below for bug reports.
+Before you continue, please search the existing issues to avoid duplicates.
+When you're ready to open a new issue, include as much information as possible. You can use the template below for bug reports.
+Send Feedback… in Ture's menu bar menu opens a new issue like this one, with both versions filled in.
 
-macOS version:        The output of `$ sw_vers`. Kap 5.2 requires an Apple Silicon Mac with macOS 13 Ventura or later.
-Kap version:          Find this in the about section of Kap, or by right-clicking on the Kap icon and pressing "Get Info".
-Step to reproduce:    If applicable, provide steps to reproduce the issue you're having.
-Current behavior:     A description of how Kap is currently behaving.
-Expected behavior:    How you expected Kap to behave.
-Workaround:           A workaround for the issue if you've found on. (this will help others experiencing the same issue!)
+macOS version:        The output of `sw_vers`. Ture needs an Apple Silicon Mac with macOS 26 or later.
+Ture version:         In About Ture, in the menu bar icon's menu.
+Steps to reproduce:   If applicable, the steps that lead to the problem.
+Current behavior:     What Ture does now.
+Expected behavior:    What you expected Ture to do.
+Workaround:           A workaround, if you found one. (It helps others who run into the same problem!)
 -->
 
 **macOS version:**
-**Kap version:**
+**Ture version:**
 
 #### Steps to reproduce
 
-#### Current behaviour
+#### Current behavior
 
-#### Expected behaviour
+#### Expected behavior
 
 #### Workaround
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import kap from '../../../utils/kap';
-import tildify from '../../../utils/tildify';
+import tildify from '../../../../main/common/tildify';
 import {connect, PreferencesContainer} from '../../../containers';
 import Item from '../item';
 import Switch from '../item/switch';
