@@ -1,9 +1,10 @@
 import {app, dialog} from 'electron';
 import {setTimeout as delay} from 'node:timers/promises';
-import macosRelease from '../utils/macos-release';
 import {supportedVideoExtensions} from '../common/constants';
 import {openFiles} from '../utils/open-files';
 import {openNewGitHubIssue} from '../utils/github-issue';
+import {getDisplayedMacosVersion} from '../utils/system-version';
+import {REPO_URL} from '../utils/repository';
 import {windowManager} from '../windows/manager';
 import {getCurrentMenuItem, MenuItemId} from './utils';
 
@@ -65,29 +66,27 @@ export const getSendFeedbackMenuItem = () => ({
   label: 'Send Feedback…',
   click() {
     openNewGitHubIssue({
-      repoUrl: 'https://github.com/nikosalonen/Ture',
-      body: issueBody,
+      repoUrl: REPO_URL,
+      body: getIssueBody(),
     });
   },
 });
 
-const release = macosRelease();
-
-const issueBody = `
+const getIssueBody = () => `
 <!--
-Thank you for helping us test Kap. Your feedback helps us make Kap better for everyone!
+Thank you for helping us test Ture. Your feedback helps us make Ture better for everyone!
 
-Before you continue; please make sure you've searched our existing issues to avoid duplicates.
-When you're ready to open a new issue, include as much information as possible. You can use the handy template below for bug reports.
+Before you continue, please search the existing issues to avoid duplicates.
+When you're ready to open a new issue, include as much information as possible. You can use the template below for bug reports.
 
-Step to reproduce:    If applicable, provide steps to reproduce the issue you're having.
-Current behavior:     A description of how Kap is currently behaving.
-Expected behavior:    How you expected Kap to behave.
-Workaround:           A workaround for the issue if you've found on. (this will help others experiencing the same issue!)
+Steps to reproduce:   If applicable, the steps that lead to the problem.
+Current behavior:     What Ture does now.
+Expected behavior:    What you expected Ture to do.
+Workaround:           A workaround, if you found one. (It helps others who run into the same problem!)
 -->
 
-**macOS version:**    ${release.name} (${release.version})
-**Kap version:**      ${app.getVersion()}
+**macOS version:**    ${getDisplayedMacosVersion()}
+**Ture version:**     ${app.getVersion()}
 
 #### Steps to reproduce
 

@@ -1,12 +1,12 @@
 import process from 'node:process';
 import {app, dialog, shell} from 'electron';
+import Store from 'electron-store';
 import got from 'got';
 import semver from 'semver';
 import {getDisplayedMacosVersion, isMacosVersionAtLeast} from './utils/system-version';
+import {REPO_NAME, REPO_OWNER, REPO_URL} from './utils/repository';
 
-const REPO_OWNER = 'nikosalonen';
-const REPO_NAME = 'Ture';
-const RELEASES_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+const RELEASES_URL = `${REPO_URL}/releases/latest`;
 const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 
 type GithubReleaseAsset = {
@@ -27,6 +27,15 @@ type GithubRelease = {
 // with a line that GitHub doesn't show, for example <!-- kap-minimum-macos: 26.0 -->.
 // See maintaining.md.
 const minimumMacosMarker = /<!--\s*kap-minimum-macos:\s*(\d+(?:\.\d+)*)\s*-->/i;
+
+// The release the user chose to ignore. The automatic check doesn't offer it
+// again, but Check for Updates… still does, and a newer release is offered as usual.
+export const updaterState = new Store<{ignoredVersion: string}>({
+  name: 'updater',
+  defaults: {
+    ignoredVersion: '',
+  },
+});
 
 let isChecking = false;
 
@@ -81,17 +90,30 @@ const showUpdateAvailableDialog = async (release: GithubRelease) => {
 
   const {response} = await dialog.showMessageBox({
     type: 'info',
-    buttons: ['Not Now', 'Update', 'Open Release Page'],
+    buttons: ['Not Now', 'Update', 'Open Release Page', 'Ignore This Version'],
     defaultId: 1,
     cancelId: 0,
     message: 'Update Available',
     detail: `Ture ${releaseVersion} is available. You have ${app.getVersion()}.`,
   });
 
-  if (response === 1) {
-    await shell.openExternal(downloadUrl ?? releaseUrl);
-  } else if (response === 2) {
-    await shell.openExternal(releaseUrl);
+  switch (response) {
+    case 1: {
+      await shell.openExternal(downloadUrl ?? releaseUrl);
+      break;
+    }
+
+    case 2: {
+      await shell.openExternal(releaseUrl);
+      break;
+    }
+
+    case 3: {
+      updaterState.set('ignoredVersion', releaseVersion);
+      break;
+    }
+
+    default:
   }
 };
 
@@ -122,6 +144,10 @@ export const checkForUpdates = async ({silent = true}: {silent?: boolean} = {}) 
           await showNeedsNewerMacosDialog(release, minimumMacosVersion);
         }
 
+        return;
+      }
+
+      if (silent && normalizeReleaseVersion(release.tag_name) === updaterState.get('ignoredVersion')) {
         return;
       }
 

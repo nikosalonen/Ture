@@ -1,13 +1,16 @@
 import process from 'node:process';
 import path from 'node:path';
+import {homedir} from 'node:os';
 import {app} from 'electron';
 import ensureError from 'ensure-error';
 import cleanStack from 'clean-stack';
 import {windowManager} from '../windows/manager';
+import {tildifyText} from '../common/tildify';
 import type {InstalledPlugin} from '../plugins/plugin';
 import {copyTextToClipboard} from './clipboard';
-import macosRelease from './macos-release';
 import {openNewGitHubIssue} from './github-issue';
+import {getDisplayedMacosVersion} from './system-version';
+import {REPO_URL} from './repository';
 
 const ERRORS_TO_IGNORE = [
   /net::ERR_CONNECTION_TIMED_OUT/,
@@ -25,24 +28,32 @@ const getPrettyStack = (error: Error) => {
   return cleanStack(error.stack ?? '', {pretty: true, basePath: pluginsPath});
 };
 
-const release = macosRelease();
+// GitHub refuses new-issue links longer than about 8,000 characters, and URL
+// encoding can make a stack trace three times longer. The top of the stack is
+// the part that helps, so the issue gets that and Copy Error has the rest.
+const maxStackLengthInIssue = 2000;
 
-const getIssueBody = (title: string, errorStack: string) => `
-<!--
-Thank you for helping us test Kap. Your feedback helps us make Kap better for everyone!
--->
+const shortenForIssue = (text: string) => text.length > maxStackLengthInIssue
+  ? `${text.slice(0, maxStackLengthInIssue)}\n… (shortened to fit in a link. Copy Error has the full text.)`
+  : text;
 
-**macOS version:**    ${release.name} (${release.version})
-**Kap version:**      ${app.getVersion()}
+const getIssueBody = (title: string, errorStack: string, {isPluginError}: {isPluginError: boolean}) => {
+  // Plugin issues go to the plugin's own repo. Its authors know Kap, so say what Ture is.
+  const appVersion = isPluginError ? `${app.getVersion()} (a fork of Kap)` : app.getVersion();
+
+  return `
+**macOS version:**    ${getDisplayedMacosVersion()}
+**Ture version:**     ${appVersion}
 
 \`\`\`
 ${title}
 
-${errorStack}
+${shortenForIssue(tildifyText(errorStack, homedir()))}
 \`\`\`
 
 <!-- If you have additional information, enter it below. -->
 `;
+};
 
 export const showError = async (
   error: Error,
@@ -76,34 +87,26 @@ export const showError = async (
     },
   ];
 
-  // If it's a plugin error, offer to open an issue on the plugin repo (if known)
-  if (plugin) {
-    const openIssueButton = plugin.repoUrl && {
-      label: 'Open Issue',
-      action() {
-        openNewGitHubIssue({
-          repoUrl: plugin.repoUrl,
-          title,
-          body: getIssueBody(title, detail),
-        });
-      },
-    };
-
-    return windowManager.dialog?.open({
-      title,
-      detail,
-      cancelId: 0,
-      defaultId: openIssueButton ? 2 : 0,
-      buttons: [...mainButtons, openIssueButton].filter(Boolean),
-    });
-  }
+  // Plugin errors go to the plugin's repo, if its package.json names one on
+  // GitHub. All other errors go to Ture's.
+  const issueRepoUrl = plugin ? plugin.repoUrl : REPO_URL;
+  const openIssueButton = issueRepoUrl && {
+    label: 'Open Issue',
+    action() {
+      openNewGitHubIssue({
+        repoUrl: issueRepoUrl,
+        title,
+        body: getIssueBody(title, detail, {isPluginError: Boolean(plugin)}),
+      });
+    },
+  };
 
   return windowManager.dialog?.open({
     title,
     detail,
-    buttons: mainButtons,
     cancelId: 0,
-    defaultId: 0,
+    defaultId: openIssueButton ? 2 : 0,
+    buttons: [...mainButtons, openIssueButton].filter(Boolean),
   });
 };
 

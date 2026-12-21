@@ -8,7 +8,7 @@ const test = ava.serial;
 // Replace got before the updater loads it.
 const fakeGot = sinon.stub();
 require.cache[require.resolve('got')] = {exports: fakeGot} as unknown as NodeJS.Module;
-const {checkForUpdates} = require('../main/updater') as typeof Updater;
+const {checkForUpdates, updaterState} = require('../main/updater') as typeof Updater;
 
 // The test mock from test/mocks/electron.ts, typed loosely so tests can swap its fakes.
 const electron: any = require('electron');
@@ -19,6 +19,7 @@ const httpError = (statusCode: number) => Object.assign(new Error(`Response code
 test.beforeEach(() => {
   fakeGot.reset();
   electron.dialog.showMessageBox = sinon.fake.resolves({response: 0});
+  updaterState.clear();
 });
 
 // GitHub answers 404 for releases/latest until a repository has a release.
@@ -90,6 +91,49 @@ test('the automatic check stays quiet when the newer release needs a newer macOS
 test('a newer release offers the update when this Mac meets its minimum macOS', async t => {
   givenMacosVersion('26.1');
   fakeGot.resolves({body: releaseNeedingMacos26});
+
+  await checkForUpdates();
+
+  t.is(electron.dialog.showMessageBox.lastArg.message, 'Update Available');
+});
+
+/* eslint-disable @typescript-eslint/naming-convention -- GitHub API field names */
+const release99 = {tag_name: 'v99.0.0', assets: []};
+const release100 = {tag_name: 'v100.0.0', assets: []};
+/* eslint-enable @typescript-eslint/naming-convention */
+
+const ignoreThisVersionButton = 3;
+
+test('Ignore This Version stops the automatic check from offering that release', async t => {
+  givenMacosVersion('26.1');
+  fakeGot.resolves({body: release99});
+  electron.dialog.showMessageBox = sinon.fake.resolves({response: ignoreThisVersionButton});
+
+  await checkForUpdates();
+
+  t.is(electron.dialog.showMessageBox.lastArg.buttons[ignoreThisVersionButton], 'Ignore This Version');
+  t.is(updaterState.get('ignoredVersion'), '99.0.0');
+
+  electron.dialog.showMessageBox = sinon.fake.resolves({response: 0});
+  await checkForUpdates();
+
+  t.true(electron.dialog.showMessageBox.notCalled);
+});
+
+test('Check for Updates still offers an ignored release', async t => {
+  givenMacosVersion('26.1');
+  updaterState.set('ignoredVersion', '99.0.0');
+  fakeGot.resolves({body: release99});
+
+  await checkForUpdates({silent: false});
+
+  t.is(electron.dialog.showMessageBox.lastArg.message, 'Update Available');
+});
+
+test('a release newer than the ignored one is offered again', async t => {
+  givenMacosVersion('26.1');
+  updaterState.set('ignoredVersion', '99.0.0');
+  fakeGot.resolves({body: release100});
 
   await checkForUpdates();
 

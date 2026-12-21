@@ -24,3 +24,33 @@ export const openNewGitHubIssue = ({repoUrl, title, body}: IssueOptions) => {
     shell.openExternal(url.href);
   }
 };
+
+const shorthandRepository = /^(?:github:)?([\w\-.]+)\/([\w\-.]+)$/;
+
+// Turns a link from package.json, such as a repository URL or homepage, into
+// https://github.com/owner/repo. Returns undefined when the link isn't on GitHub,
+// because only GitHub has the /issues/new form.
+export const getGitHubRepoUrl = (link: string | undefined) => {
+  if (!link) {
+    return undefined;
+  }
+
+  const shorthand = shorthandRepository.exec(link);
+  const webLink = shorthand
+    ? `https://github.com/${shorthand[1]}/${shorthand[2]}`
+    : link.replace(/^git\+/, '').replace(/^git@github\.com:/, 'https://github.com/');
+
+  let url: URL;
+  try {
+    url = new URL(webLink);
+  } catch {
+    return undefined;
+  }
+
+  if (url.hostname !== 'github.com' && url.hostname !== 'www.github.com') {
+    return undefined;
+  }
+
+  const [owner, repo] = url.pathname.split('/').filter(Boolean);
+  return !owner || !repo ? undefined : `https://github.com/${owner}/${repo.replace(/\.git$/, '')}`;
+};
