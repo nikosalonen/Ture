@@ -38,3 +38,15 @@ overrides:
   # @vercel/nft 1.11.2 (ava) moves to glob 14 with no other change; drop this
   # once pnpm's one-day minimum release age lets `pnpm update @vercel/nft` in.
   '@vercel/nft>glob': ^14.0.6
+  # GHSA-7c32-79xj-j3jp and 18 more tar advisories, fixed only in tar 8 (no 7.x
+  # backport). tar 8 is a new API. app-builder-lib only calls
+  # extract({file, cwd, strip}) and create({file, portable, cwd, prefix}), which
+  # tar 8 keeps. @mapbox/node-pre-gyp loads tar only in its install and package
+  # commands, which @vercel/nft never runs. Drop this when `pnpm why tar` shows
+  # no parent that asks for tar 7.
+  'tar@<8.0.2': ^8.1.10
+  # node-gyp 12 pipes into tar.extract() as a stream, which tar 8 removed.
+  # node-gyp 13.2 uses the tar 8 API and keeps the parseArgv/todo/commands API
+  # that @electron/rebuild's worker calls. Drop this when @electron/rebuild asks
+  # for node-gyp 13.2 or later.
+  '@electron/rebuild>node-gyp': ^13.2.0
