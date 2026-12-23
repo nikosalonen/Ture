@@ -33,7 +33,7 @@ export class Video {
   previewImage?: {path: string; data: string} | undefined;
 
   private readonly readyPromise: Promise<void>;
-  private readonly previewReadyPromise: Promise<string | undefined>;
+  private previewReadyPromise: Promise<string | undefined>;
 
   constructor(options: VideoOptions) {
     this.filePath = options.filePath;
@@ -119,6 +119,16 @@ export class Video {
   }
 
   async whenPreviewReady() {
+    const pendingPreview = this.previewReadyPromise;
+    const previewPath = await pendingPreview;
+
+    // The preview can be a temporary file, and macOS deletes those after a few days. Only the first
+    // caller to notice makes it again.
+    if (previewPath && this.previewReadyPromise === pendingPreview && !fs.existsSync(previewPath)) {
+      this.previewPath = undefined;
+      this.previewReadyPromise = this.getPreviewPath();
+    }
+
     return this.previewReadyPromise;
   }
 

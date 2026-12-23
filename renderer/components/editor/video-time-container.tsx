@@ -106,6 +106,12 @@ const useVideoTime = () => {
     video.addEventListener('seeked', syncTime);
     video.addEventListener('timeupdate', syncTime);
 
+    // Going back from the export view starts the new video before this effect runs, so its `play`
+    // event is already gone.
+    if (!video.paused) {
+      startSyncing();
+    }
+
     return () => {
       stopSyncing();
       video.removeEventListener('play', startSyncing);

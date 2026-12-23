@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {execa} from 'execa';
 import tempy from 'tempy';
 import {timestampToMilliseconds} from '../../main/common/time';
@@ -27,7 +28,7 @@ const getSize = (text: string) => {
 
 const getHasAudio = (text: string) => /Stream #.*: Audio/.test(text);
 
-export const getVideoMetadata = async (path: string): Promise<{
+export const getVideoMetadata = async (filePath: string): Promise<{
   duration: number;
   encoding: string;
   fps: number;
@@ -35,7 +36,7 @@ export const getVideoMetadata = async (path: string): Promise<{
   hasAudio: boolean;
 }> => {
   try {
-    await execa(ffmpegPath, ['-i', path]);
+    await execa(ffmpegPath, ['-i', filePath]);
   } catch (error) {
     const {stderr} = error as any;
     return {
@@ -136,6 +137,15 @@ export const createMostlyStillVideo = async () => {
   return outputPath;
 };
 
+// These have the exact layout of the recorder's files, which ffmpeg can't write. They are 5 seconds long,
+// have no sound, and have a frame only at 0 s (dark gray), 0.5 s (gray) and 2 s (light gray).
+// fixtures/make-still-recordings.swift makes them.
+export const stillRecordings = {
+  h264: path.resolve(__dirname, '..', 'fixtures', 'still.mp4'),
+  hevc: path.resolve(__dirname, '..', 'fixtures', 'still-hevc.mp4'),
+  proRes: path.resolve(__dirname, '..', 'fixtures', 'still-prores.mov'),
+};
+
 // One second of video with sound in ProRes 422, the codec of Maximum quality recordings.
 export const createMaximumQualityVideo = async () => {
   const outputPath = tempy.file({extension: 'mov'});
@@ -159,8 +169,10 @@ export const createMaximumQualityVideo = async () => {
   return outputPath;
 };
 
-export const getFrameCount = async (filePath: string) => {
-  const {stderr} = await execa(ffmpegPath, ['-i', filePath, '-map', '0:v', '-f', 'null', '-']);
+// Counts how often a player with a fixed frame rate shows a frame, so gaps count as repeated frames.
+// With `isExact`, it counts only the frames that the file has.
+export const getFrameCount = async (filePath: string, {isExact = false}: {isExact?: boolean} = {}) => {
+  const {stderr} = await execa(ffmpegPath, ['-i', filePath, '-map', '0:v', ...(isExact ? ['-fps_mode', 'passthrough'] : []), '-f', 'null', '-'], {reject: false});
   return Number(stderr.matchAll(/frame=\s*(\d+)/g).toArray().at(-1)?.[1] ?? 0);
 };
 

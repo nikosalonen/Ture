@@ -1,7 +1,7 @@
 import {CancelIcon, SpinnerIcon} from 'vectors';
 import {UseConversion, type UseConversionState} from 'hooks/editor/use-conversion';
 import {ExportStatus} from 'common/types';
-import useEditorWindowState from 'hooks/editor/use-editor-window-state';
+import useVideoSource from 'hooks/editor/use-video-source';
 import useConversionIdContext from 'hooks/editor/use-conversion-id';
 import {Tooltip} from 'react-tooltip';
 import {useState} from 'react';
@@ -9,9 +9,8 @@ import kap from '../../../utils/kap';
 
 const VideoPreview = ({conversion, cancel, showInFolder}: {conversion: UseConversionState; cancel: () => any; showInFolder: () => any}) => {
   const {conversionId} = useConversionIdContext();
-  const {filePath} = useEditorWindowState();
   const [tooltipShowing, setTooltipShowing] = useState(!kap.flags.get('editorDragTooltip'));
-  const src = `file://${filePath}`;
+  const src = useVideoSource();
 
   const percentage = conversion?.progress ?? 0;
   const done = conversion && (conversion?.status !== ExportStatus.inProgress);

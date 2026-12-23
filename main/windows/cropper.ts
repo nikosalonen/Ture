@@ -39,6 +39,15 @@ let openSessionId = 0;
 
 const closeShortcutAccelerators = ['Escape'];
 
+const stopWatchingSpaces = () => {
+  if (notificationId === undefined) {
+    return;
+  }
+
+  systemPreferences.unsubscribeWorkspaceNotification(notificationId);
+  notificationId = undefined;
+};
+
 const unregisterCloseShortcuts = () => {
   if (!closeShortcutsRegistered) {
     return;
@@ -173,13 +182,7 @@ const closeAllCroppers = () => {
   }
 
   isOpen = false;
-
-  if (notificationId === undefined) {
-    return;
-  }
-
-  systemPreferences.unsubscribeWorkspaceNotification(notificationId);
-  notificationId = undefined;
+  stopWatchingSpaces();
 };
 
 const destroyAllCroppers = () => {
@@ -197,6 +200,7 @@ const destroyAllCroppers = () => {
   }
 
   isOpen = false;
+  stopWatchingSpaces();
 };
 
 const sendDisplayInfo = (cropper: BrowserWindow, display: Display, activeDisplayId?: number, sessionId = openSessionId) => {
@@ -469,10 +473,7 @@ const selectApp = async (window: MacWindow, activateWindow: (window: MacWindow) 
 const disableCroppers = () => {
   unregisterCloseShortcuts();
 
-  if (notificationId !== undefined) {
-    systemPreferences.unsubscribeWorkspaceNotification(notificationId);
-    notificationId = undefined;
-  }
+  stopWatchingSpaces();
 
   for (const cropper of croppers.values()) {
     if (cropper.isDestroyed()) {

@@ -11,7 +11,8 @@ import converters, {crop} from './h264';
 import type {ConvertOptions} from './utils';
 import {convert} from './process';
 
-// Takes a video in any encoding that ffmpeg can read: H.264, or HEVC and ProRes from the higher recording qualities.
+// Takes any video that ffmpeg can read. Ture's own recordings are H.264, HEVC or ProRes, depending on
+// the recording quality.
 export const convertTo = (
   format: Format,
   options: Except<ConvertOptions, 'outputPath'> & {defaultFileName: string},

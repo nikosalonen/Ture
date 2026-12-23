@@ -7,6 +7,7 @@ import {
   type VideoRedactions,
 } from '../common/types';
 import {convert} from './process';
+import {getSteadyFramesFilter} from './utils';
 
 type Size = Pick<VideoRedactions, 'width' | 'height'>;
 
@@ -99,7 +100,8 @@ export const getRedactionFilters = ({areas, ...shown}: VideoRedactions, input: s
 export const videoEncodingArgs = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18'];
 
 // Hides the areas in every frame from `startTime` to `endTime` and keeps only that part, so the result
-// starts at 0. Seeking before the input stays frame-accurate, since the video is encoded again.
+// starts at 0. It cuts after reading the input instead of seeking in it (`-ss` before `-i`), since seeking
+// would skip the frame that is on screen at `startTime` when the screen changed before that.
 // With `keepAudio`, the source's audio is kept if it has any. The editor's own guess at whether the
 // video has audio isn't used here, so a wrong guess can't drop the sound.
 export const renderRedactions = PCancelable.fn(async ({
@@ -108,6 +110,7 @@ export const renderRedactions = PCancelable.fn(async ({
   keepAudio,
   startTime,
   endTime,
+  fps,
   onProgress,
 }: {
   inputPath: string;
@@ -115,20 +118,24 @@ export const renderRedactions = PCancelable.fn(async ({
   keepAudio: boolean;
   startTime: number;
   endTime: number;
+  fps: number;
   onProgress: (progress: number, estimate?: string) => void;
 }, onCancel: PCancelable.OnCancelFunction) => {
   const outputPath = tempy.file({extension: 'mp4'});
   const duration = endTime - startTime;
 
   const process = convert(outputPath, {onProgress, startTime: 0, endTime: duration}, [
-    '-ss',
-    startTime.toString(),
     '-i',
     inputPath,
+    '-ss',
+    startTime.toString(),
     '-t',
     duration.toString(),
     '-filter_complex',
-    getRedactionFilters(redactions, '0:v', 'vout').join(';'),
+    [
+      `[0:v]${getSteadyFramesFilter(fps, endTime)},trim=start=${startTime}:end=${endTime}[exported]`,
+      ...getRedactionFilters(redactions, 'exported', 'vout'),
+    ].join(';'),
     '-map',
     '[vout]',
     ...(keepAudio ? ['-map', '0:a?', '-c:a', 'aac'] : []),

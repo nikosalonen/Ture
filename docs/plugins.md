@@ -121,7 +121,7 @@ Example plugins: [`kap-giphy`](https://github.com/wulkano/kap-giphy/blob/main/in
 
 Only supported in Kap >= 3.2.0.
 
-An edit service lets you add an entry to the edit menu in the Kap editor window and process the recording before it gets converted and exported. The edit service receives an `mp4` file which is generated from the recording after trimming the duration and adjusting the size. It's expected to produce another `mp4` file at the given output location, which will then be passed to the appropriate share service.
+An edit service lets you add an entry to the edit menu in the Kap editor window and process the recording before it gets converted and exported. The edit service receives a video file which is generated from the recording after trimming the duration and adjusting the size. It's an `mp4` file, or a `mov` file for recordings in Maximum quality. The service is expected to produce a file of the same type at the given output location, which will then be passed to the appropriate share service.
 
 The edit service is a plain object defining some metadata:
 
@@ -166,8 +166,8 @@ exports.editServices = [slowDown];
 
 The `action` function is where you implement the behavior of your service. The function receives a `context` argument with some metadata and utility methods.
 
-- `.inputPath`: The path to the input trimmed `mp4` file.
-- `.outputPath`: The path where the resulting `mp4` file should be by the end of the action.
+- `.inputPath`: The path to the input trimmed `mp4` or `mov` file.
+- `.outputPath`: The path where the resulting file should be by the end of the action. It has the same extension as `.inputPath`.
 - `.exportOptions`: An object containing info about the recording (note that the input video has already been resized and trimmed):
   - `.width`: Width of the input file.
   - `.height`: Height of the input file.

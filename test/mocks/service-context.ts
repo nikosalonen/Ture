@@ -1,4 +1,6 @@
 
 export class ShareServiceContext {}
 export class RecordServiceContext {}
-export class EditServiceContext {}
+export class EditServiceContext {
+  constructor(readonly options: unknown) {}
+}

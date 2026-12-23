@@ -27,7 +27,8 @@ const nextTick = async () => new Promise(resolve => {
   setImmediate(resolve);
 });
 
-// Electron sends 'before-quit' first. The editor and the exports can still cancel the quit after it.
+// Electron sends 'before-quit' first. The exports can cancel the quit then, and the editor can when its
+// window closes after that.
 test('nothing is cleaned up while the quit can still be canceled', async t => {
   const cleanUp = sinon.fake.resolves(undefined);
   const {app, emit} = setup(cleanUp);

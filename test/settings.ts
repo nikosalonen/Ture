@@ -17,7 +17,9 @@ test('shortcuts that the user turned off stay off after a restart', t => {
 });
 
 test('an old setting that turned the shortcut off still turns shortcuts off once', t => {
-  loadSettings().set('recordKeyboardShortcut', false);
+  const oldSettings = loadSettings();
+  oldSettings.set('enableShortcuts', true);
+  oldSettings.set('recordKeyboardShortcut', false);
 
   const settings = loadSettings();
   t.false(settings.get('enableShortcuts'));

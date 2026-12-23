@@ -108,7 +108,7 @@ export const resetTray = () => {
 export const setRecordingTray = () => {
   animateIcon();
 
-  // Also drop the click handler of a paused recording, which is still there after resuming from the menu.
+  // Also drop the click handler of a paused recording, which is still there after resuming from the menu or with a shortcut.
   tray.removeAllListeners('click');
   tray.removeAllListeners('right-click');
 

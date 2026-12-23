@@ -81,9 +81,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
       this.text = 'Export completed';
       this.emit('updated', this.data);
     } catch (error) {
-      if (!context.isCanceled) {
-        this.captureError(error as any);
-      }
+      this.captureRunError(context, error as Error);
     }
   });
 
@@ -189,9 +187,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
       this.process = this._start(context);
       await this.process;
     } catch (error) {
-      if (!context.isCanceled) {
-        this.captureError(error as any);
-      }
+      this.captureRunError(context, error as Error);
     }
   };
 
@@ -227,14 +223,23 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   private createServiceContext() {
     const {plugin, extras} = this.options;
 
-    const context = new ShareServiceContext({
+    const context: ShareServiceContext = new ShareServiceContext({
       plugin,
       format: this.format,
       prettyFormat: prettifyFormat(this.format),
       defaultFileName: this.title,
       filePath: this.filePath,
-      onProgress: this.onProgress,
-      onCancel: this.cancel,
+      // A plugin can ignore a cancel and go on while a retry runs. Its old run must not change the retry.
+      onProgress: (text, percentage) => {
+        if (context === this.context) {
+          this.onProgress(text, percentage);
+        }
+      },
+      onCancel: () => {
+        if (context === this.context) {
+          this.cancel();
+        }
+      },
     });
 
     // Used for built-in plugins like save-to-disk
@@ -256,6 +261,15 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
     }
 
     this.emit('updated', this.data);
+  };
+
+  // The user doesn't need to hear about a run that they canceled, but the log keeps a real failure.
+  private readonly captureRunError = (context: ShareServiceContext, error: Error) => {
+    if (!context.isCanceled) {
+      this.captureError(error);
+    } else if (!(error as CancelError).isCanceled) {
+      console.error('[export] a canceled export failed', error);
+    }
   };
 
   private readonly captureConversionError = (error: Error) => this.captureError(error, true);

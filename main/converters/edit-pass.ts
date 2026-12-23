@@ -26,7 +26,7 @@ export const planEditPass = ({
     : {pass: undefined, startTime, endTime};
 };
 
-type EditPassOptions = Pick<ConversionOptions, 'startTime' | 'endTime' | 'clips' | 'redactions' | 'hasAudio' | 'shouldMute'>;
+type EditPassOptions = Pick<ConversionOptions, 'startTime' | 'endTime' | 'fps' | 'clips' | 'redactions' | 'hasAudio' | 'shouldMute'>;
 
 // Runs the pass that `planEditPass` picks. Returns the file the export's own conversion reads, and the
 // time range to convert from it. Without a pass, that's the original file and range.
@@ -62,6 +62,7 @@ export const runEditPass = PCancelable.fn(async ({
       keepAudio: !shouldMute,
       startTime: options.startTime,
       endTime: options.endTime,
+      fps: options.fps,
       onProgress: (progress, estimate) => onProgress('Hiding areas', progress, estimate),
     });
     onCancel(() => redactionProcess.cancel());
