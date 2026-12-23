@@ -54,6 +54,8 @@ const useVideoControls = () => {
 
   const setVideoRef = (video: HTMLVideoElement) => {
     videoRef.current = video;
+    // Going back from the export view creates a new video element, which starts with sound.
+    video.muted = isMuted;
     setIsPaused(video.paused);
 
     if (video.paused) {

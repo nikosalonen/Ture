@@ -1,4 +1,4 @@
-import ava from 'ava';
+import ava, {type ExecutionContext} from 'ava';
 import sinon from 'sinon';
 
 const test = ava.serial;
@@ -227,4 +227,69 @@ test('rapid close and reopen does not duplicate cursor observers', t => {
     right: true, left: false, top: false, bottom: false,
   }, {button: 0});
   t.is(cursor.state.observers.length, 1);
+});
+
+const display = {
+  id: 1, width: 800, height: 600, isActive: true, cropper: {
+    x: 40, y: 50, width: 320, height: 180, ratio: [16, 9],
+  },
+};
+
+const setupCountdown = (t: ExecutionContext) => {
+  const clock = sinon.useFakeTimers();
+  t.teardown(() => {
+    clock.restore();
+  });
+
+  const {cropper} = setup();
+  cropper.doStartRecording = sinon.fake();
+  cropper.setDisplay(display);
+  cropper.startCountdown();
+  clock.tick(1000);
+  t.is(cropper.state.countdownValue, 2);
+  t.true(cropper.state.countdown);
+
+  return {clock, cropper};
+};
+
+test('the recording starts when the countdown ends', t => {
+  const {clock, cropper} = setupCountdown(t);
+
+  clock.tick(2000);
+  t.true(cropper.doStartRecording.calledOnce);
+});
+
+test('closing the cropper during the countdown does not start a recording', t => {
+  const {clock, cropper} = setupCountdown(t);
+
+  cropper.close();
+  clock.tick(10_000);
+
+  t.true(cropper.doStartRecording.notCalled);
+  t.false(cropper.state.countdown);
+});
+
+test('a countdown from before the cropper was reopened does not carry on', t => {
+  const {clock, cropper} = setupCountdown(t);
+
+  cropper.close();
+  cropper.setDisplay(display);
+  cropper.startCountdown();
+  clock.tick(2000);
+  t.true(cropper.doStartRecording.notCalled);
+
+  clock.tick(1000);
+  t.true(cropper.doStartRecording.calledOnce);
+});
+
+// The record button listens to the microphone only while the cropper is open.
+test('the cropper counts as open from when it is shown until it closes', t => {
+  t.false(new CropperContainer().state.isOpen);
+
+  const {cropper} = setup();
+  cropper.setDisplay(display);
+  t.true(cropper.state.isOpen);
+
+  cropper.close();
+  t.false(cropper.state.isOpen);
 });

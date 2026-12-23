@@ -39,14 +39,8 @@ export default class CropperPage extends React.Component {
     });
 
     kap.ipc.on('hide', () => {
-      cropperContainer.resetInteractionState('hide');
+      cropperContainer.close();
       actionBarContainer.stopMoving();
-      cropperContainer.setState({
-        isRecording: false,
-        willStartRecording: false,
-        countdown: false,
-        countdownValue: 0,
-      });
     });
 
     kap.ipc.on('select-app', app => {

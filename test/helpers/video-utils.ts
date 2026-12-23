@@ -107,3 +107,65 @@ export const getBrightestPixel = async (filePath: string, area: {x: number; y: n
 
   return brightest;
 };
+
+// A 4 second video with sound that has only two frames, one at 0 s and one at 2 s, like a
+// recording of a screen that changed once.
+export const createMostlyStillVideo = async () => {
+  const outputPath = tempy.file({extension: 'mp4'});
+  await execa(ffmpegPath, [
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=s=320x240:r=30:d=4',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=d=4',
+    '-vf',
+    'select=\'eq(n,0)+eq(n,60)\'',
+    '-fps_mode',
+    'vfr',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    outputPath,
+  ]);
+  return outputPath;
+};
+
+// One second of video with sound in ProRes 422, the codec of Maximum quality recordings.
+export const createMaximumQualityVideo = async () => {
+  const outputPath = tempy.file({extension: 'mov'});
+  await execa(ffmpegPath, [
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=s=320x240:r=30:d=1',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=d=1',
+    '-c:v',
+    'prores_ks',
+    '-pix_fmt',
+    'yuv422p10le',
+    '-c:a',
+    'aac',
+    outputPath,
+  ]);
+  return outputPath;
+};
+
+export const getFrameCount = async (filePath: string) => {
+  const {stderr} = await execa(ffmpegPath, ['-i', filePath, '-map', '0:v', '-f', 'null', '-']);
+  return Number(stderr.matchAll(/frame=\s*(\d+)/g).toArray().at(-1)?.[1] ?? 0);
+};
+
+// Such as 'yuv420p'. The stream line looks like `Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x240`.
+export const getPixelFormat = async (filePath: string) => {
+  const {stderr} = await execa(ffmpegPath, ['-i', filePath], {reject: false});
+  return /Video: .*?, ((?:yuv|gbr|rgb|bgr|pal|gray)\w*)/.exec(stderr)?.[1];
+};

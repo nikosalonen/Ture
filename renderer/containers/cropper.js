@@ -31,6 +31,8 @@ export const findRatioForSize = (width, height) => {
 };
 
 export default class CropperContainer extends Container {
+  countdownTimer = null;
+
   constructor() {
     super();
 
@@ -49,6 +51,7 @@ export default class CropperContainer extends Container {
       screenWidth: 0,
       screenHeight: 0,
       isActive: false,
+      isOpen: false,
       isReady: false,
       currentHandle: null,
       original: null,
@@ -121,11 +124,13 @@ export default class CropperContainer extends Container {
     setScreenSize(screenWidth, screenHeight);
     console.log('[cropper] cleanup interaction state', {reason: 'display'});
     this.removeInteractionObservers();
+    clearTimeout(this.countdownTimer);
     this.setState({
       ...this.getInteractionResetState(),
       screenWidth,
       screenHeight,
       isActive,
+      isOpen: true,
       isReady,
       displayId: id,
       x: x === undefined ? screenWidth / 2 : x,
@@ -138,6 +143,19 @@ export default class CropperContainer extends Container {
       countdownValue: 0,
     });
     this.actionBarContainer?.setInputValues({width, height});
+  };
+  // The window is only hidden and used again for the next open, so nothing unmounts. Whatever
+  // runs while the cropper is open has to stop here.
+  close = () => {
+    clearTimeout(this.countdownTimer);
+    this.resetInteractionState('hide');
+    this.setState({
+      isOpen: false,
+      isRecording: false,
+      willStartRecording: false,
+      countdown: false,
+      countdownValue: 0,
+    });
   };
   setReady = isReady => {
     if (isReady) {
@@ -656,10 +674,10 @@ export default class CropperContainer extends Container {
       }
 
       this.setState({countdownValue: countdownValue - 1});
-      setTimeout(tick, 1000);
+      this.countdownTimer = setTimeout(tick, 1000);
     };
 
-    setTimeout(tick, 1000);
+    this.countdownTimer = setTimeout(tick, 1000);
   };
   doStartRecording = () => {
     const {x, y, width, height, screenWidth, screenHeight, displayId} = this.state;

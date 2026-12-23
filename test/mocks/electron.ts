@@ -58,6 +58,7 @@ export class BrowserWindow extends EventEmitter {
 export const Menu = {
   buildFromTemplate: sinon.fake((template: unknown[]) => ({template})),
   setApplicationMenu: sinon.fake(),
+  getApplicationMenu: sinon.fake.returns(null),
 };
 
 // The electron-store package registers an IPC handler for renderer stores.

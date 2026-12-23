@@ -15,6 +15,7 @@ const CameraIcon = () => (
 
 const RecordButton = ({
   cropperExists,
+  isOpen,
   recordAudio,
   audioInputDeviceId,
   startCountdown,
@@ -29,7 +30,9 @@ const RecordButton = ({
   const [mode, setMode] = useState('record');
 
   useEffect(() => {
-    if (!recordAudio || !audioInputDeviceId) {
+    // The button stays mounted while the cropper is hidden. Listening then would keep the
+    // microphone, and the orange dot in the menu bar, on.
+    if (!isOpen || !recordAudio || !audioInputDeviceId) {
       return;
     }
 
@@ -50,7 +53,7 @@ const RecordButton = ({
     });
 
     return meter.stop;
-  }, [recordAudio, audioInputDeviceId]);
+  }, [isOpen, recordAudio, audioInputDeviceId]);
 
   const shouldFirstStop = () => {
     if (shouldStop) {
@@ -241,6 +244,7 @@ const RecordButton = ({
 
 RecordButton.propTypes = {
   cropperExists: PropTypes.bool,
+  isOpen: PropTypes.bool,
   recordAudio: PropTypes.bool,
   audioInputDeviceId: PropTypes.string,
   startCountdown: PropTypes.func,
@@ -252,8 +256,8 @@ RecordButton.propTypes = {
 
 export default connect(
   [CropperContainer],
-  ({recordAudio, audioInputDeviceId, x, y, width, height}) => ({
-    recordAudio, audioInputDeviceId, cropperX: x, cropperY: y, cropperWidth: width, cropperHeight: height,
+  ({isOpen, recordAudio, audioInputDeviceId, x, y, width, height}) => ({
+    isOpen, recordAudio, audioInputDeviceId, cropperX: x, cropperY: y, cropperWidth: width, cropperHeight: height,
   }),
   ({startCountdown}) => ({startCountdown}),
 )(RecordButton);

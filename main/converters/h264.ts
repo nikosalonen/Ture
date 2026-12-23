@@ -108,6 +108,10 @@ const convertToGif = PCancelable.fn(async (options: ConvertOptions, onCancel: PC
   return options.outputPath;
 });
 
+// Maximum quality recordings are ProRes with 4:2:2 10-bit color. The encoders would keep that,
+// and most players can't show it in these formats.
+const playableColorArgs = ['-pix_fmt', 'yuv420p'];
+
 // eslint-disable-next-line @typescript-eslint/promise-function-async
 const convertToMp4 = (options: ConvertOptions) => convert(options.outputPath, {
   onProgress(progress, estimate) {
@@ -117,6 +121,7 @@ const convertToMp4 = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
+  ...playableColorArgs,
   '-r', options.fps.toString(),
   {
     args: ['-an'],
@@ -157,6 +162,7 @@ const convertToWebm = (options: ConvertOptions) => convert(options.outputPath, {
   '-codec:a', 'vorbis',
   '-ac', '2', // https://stackoverflow.com/questions/19004762/ffmpeg-covert-from-mp4-to-webm-only-working-on-some-files
   '-strict', '-2', // Needed because `vorbis` is experimental
+  ...playableColorArgs,
   '-r', options.fps.toString(),
   {
     args: ['-an'],
@@ -185,6 +191,7 @@ const convertToAv1 = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
+  ...playableColorArgs,
   '-r', options.fps.toString(),
   '-c:v', 'libaom-av1',
   '-c:a', 'libopus',
@@ -223,6 +230,7 @@ const convertToHevc = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
+  ...playableColorArgs,
   '-r', options.fps.toString(),
   '-c:v', 'libx265',
   '-c:a', 'libopus',
@@ -256,6 +264,8 @@ const convertToApng = (options: ConvertOptions) => convert(options.outputPath, {
 }, conditionalArgs(
   '-i', options.inputPath,
   '-vf', `fps=${options.fps}${options.shouldCrop ? `,scale=${options.width}:${options.height}:flags=lanczos` : ''}`,
+  // ProRes would give 16 bits per color, which makes the file much larger.
+  '-pix_fmt', 'rgb24',
   // Strange for APNG instead of -loop it uses -plays see: https://stackoverflow.com/questions/43795518/using-ffmpeg-to-create-looping-apng
   '-plays', settings.get('loopExports') ? '0' : '1', // 0 == forever; 1 == no loop
   {

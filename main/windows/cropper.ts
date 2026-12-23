@@ -34,7 +34,6 @@ const cropperReadyResolvers = new Map<number, () => void>();
 let notificationId: number | undefined;
 let isOpen = false;
 let openingPromise: Promise<void> | undefined;
-let isDestroying = false;
 let closeShortcutsRegistered = false;
 let openSessionId = 0;
 
@@ -136,11 +135,9 @@ const createCropper = (display: Display, activeDisplayId?: number, sessionId = o
     closeAllCroppers();
   });
 
+  // Closing only hides the window, so it opens fast the next time. Quitting destroys the
+  // windows instead, which skips this event.
   cropper.on('close', event => {
-    if (isDestroying) {
-      return;
-    }
-
     event.preventDefault();
     closeAllCroppers();
   });
@@ -187,7 +184,6 @@ const closeAllCroppers = () => {
 
 const destroyAllCroppers = () => {
   console.log('[cropper] cleanup destroy windows', {sessionId: openSessionId});
-  isDestroying = true;
   screen.removeAllListeners('display-removed');
   screen.removeAllListeners('display-added');
   unregisterCloseShortcuts();
@@ -546,11 +542,9 @@ const handleRendererReady = (event: Electron.IpcMainEvent, payload?: {sessionId?
 ipcMain.on('cropper-controls-ready', handleControlsReady);
 ipcMain.on('cropper-renderer-ready', handleRendererReady);
 
-app.on('before-quit', () => {
-  ipcMain.removeListener('cropper-controls-ready', handleControlsReady);
-  ipcMain.removeListener('cropper-renderer-ready', handleRendererReady);
-  destroyAllCroppers();
-});
+// The user can still cancel the quit after this, so the listeners above stay. The next open
+// creates new windows.
+app.on('before-quit', destroyAllCroppers);
 
 windowManager.setCropper({
   open: openCropperWindow,

@@ -41,7 +41,7 @@ const open = async (video: Video) => {
     vibrancy: 'window',
     route: 'editor',
     initialState: {
-      previewFilePath: video.previewPath!,
+      previewFilePath: video.previewPath,
       filePath: video.filePath,
       fps: video.fps!,
       title: video.title,

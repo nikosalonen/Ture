@@ -33,8 +33,8 @@ const getVideoProps = (propsArray: Array<React.DetailedHTMLProps<React.VideoHTML
 const Video = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement>();
-  const {filePath} = useEditorWindowState();
-  const src = `file://${filePath}`;
+  const {filePath, previewFilePath} = useEditorWindowState();
+  const src = `file://${previewFilePath ?? filePath}`;
 
   const videoTimeContainer = VideoTimeContainer.useContainer();
   const videoMetadataContainer = VideoMetadataContainer.useContainer();

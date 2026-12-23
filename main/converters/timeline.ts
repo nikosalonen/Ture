@@ -56,7 +56,10 @@ export const renderTimeline = PCancelable.fn(async ({
   for (const [index, clip] of clips.entries()) {
     outputDuration += Math.max(0.001, clip.endTime - clip.startTime) / clip.speed;
 
-    filters.push(`[${clipSources[index]}]trim=start=${clip.startTime}:end=${clip.endTime},fps=60,setpts=N/(60*TB*${clip.speed}),fps=60[v${index}]`);
+    // Recordings only have a frame where the screen changed. So repeat the frames (fps), also after
+    // the last one (tpad), before cutting. Otherwise a still part has no frames and gets lost.
+    const steadyVideo = `fps=60,tpad=stop_mode=clone:stop_duration=${clip.endTime}`;
+    filters.push(`[${clipSources[index]}]${steadyVideo},trim=start=${clip.startTime}:end=${clip.endTime},setpts=N/(60*TB*${clip.speed}),fps=60[v${index}]`);
     if (hasAudio) {
       filters.push(`[0:a]atrim=start=${clip.startTime}:end=${clip.endTime},asetpts=PTS-STARTPTS,${atempo(clip.speed)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a${index}]`);
     }

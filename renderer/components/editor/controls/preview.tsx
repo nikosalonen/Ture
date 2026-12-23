@@ -13,8 +13,8 @@ type Props = {
 const Preview = ({time, labelTime, duration, hidePreview}: Props) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement>();
-  const {filePath} = useEditorWindowState();
-  const src = `file://${filePath}`;
+  const {filePath, previewFilePath} = useEditorWindowState();
+  const src = `file://${previewFilePath ?? filePath}`;
 
   useEffect(() => {
     setVideoElement(videoRef.current ?? undefined);
