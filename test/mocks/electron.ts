@@ -13,6 +13,7 @@ export const app = {
   getPath: (name: string) => path.resolve(temporaryDir, name),
   setPath: sinon.fake(),
   isPackaged: false,
+  whenReady: sinon.fake.resolves(undefined),
   getVersion: () => '0.0.0',
   focus: sinon.fake(),
   quit: sinon.fake(),

@@ -37,6 +37,8 @@ const serviceState = new Map<string, RecordServiceState>();
 let apertureOptions: ApertureOptions;
 let recordingName: string | undefined;
 let past: number | undefined;
+// `past` is set before the recorder has started, and only a started recorder can pause.
+let hasStarted = false;
 
 export const isPast = () => Boolean(past);
 
@@ -89,6 +91,7 @@ export const startRecording = async (options: StartRecordingOptions) => {
   }
 
   past = Date.now();
+  hasStarted = false;
   recordingName = undefined;
 
   windowManager.preferences?.close();
@@ -186,6 +189,7 @@ export const startRecording = async (options: StartRecordingOptions) => {
   setRecordingTray();
   setCropperShortcutAction(stopRecording);
   past = Date.now();
+  hasStarted = true;
 
   screenRecorder.finished?.catch((error: unknown) => {
     if (!past) {
@@ -229,9 +233,13 @@ export const stopRecording = async () => {
       title: recordingName,
       apertureOptions,
     });
-    await recording.openEditorWindow();
 
-    stopCurrentRecording(recordingName);
+    try {
+      // Before opening the editor, since its preview can take long or fail, and a new recording can start meanwhile.
+      stopCurrentRecording(recordingName);
+    } finally {
+      await recording.openEditorWindow();
+    }
   }
 };
 
@@ -267,58 +275,101 @@ export const stopRecordingWithNoEdit = async () => {
   }
 };
 
-export const pauseRecording = async () => {
+const isShownAsPaused = () => getCurrentDurationStart() === 0;
+
+// Shows in the tray whether the recording is paused, and stops or continues counting its time.
+const showPausedState = (isPaused: boolean) => {
+  if (isPaused) {
+    if (!isShownAsPaused()) {
+      setOverallDuration(getOverallDuration() + (Date.now() - getCurrentDurationStart()));
+      setCurrentDurationStart(0);
+    }
+
+    setPausedTray();
+    return;
+  }
+
+  if (isShownAsPaused()) {
+    setCurrentDurationStart(Date.now());
+  }
+
+  setRecordingTray();
+};
+
+// The recorder goes on after a failed pause or resume, so the recording must stay in the tray, where the
+// user can stop it.
+const handlePauseError = async (error: unknown, title: string) => {
+  // The recording ended while this waited. That already reset the tray and showed any error.
   if (!past) {
     return;
   }
 
+  showError(error as Error, {
+    title,
+    explanation: 'The recording is not lost. Stop it from the menu bar to keep it.',
+  });
+
+  // A click on the tray icon works only once, so set it again. The recorder can take long to say what it
+  // is really doing, so until then this shows what it did before.
+  showPausedState(isShownAsPaused());
+
   try {
     const isPaused = await screenRecorder.isPaused();
-    if (isPaused) {
-      return;
+    if (past && isPaused !== isShownAsPaused()) {
+      showPausedState(isPaused);
+    }
+  } catch (stateError) {
+    console.error('The recorder did not say whether it is paused:', stateError);
+  }
+};
+
+export const pauseRecording = async () => {
+  if (!past || !hasStarted) {
+    return;
+  }
+
+  try {
+    if (!await screenRecorder.isPaused()) {
+      await screenRecorder.pause();
     }
 
-    await screenRecorder.pause();
-    setOverallDuration(getOverallDuration() + (Date.now() - getCurrentDurationStart()));
-    setCurrentDurationStart(0);
-    setPausedTray();
-    console.log(`Paused recording after ${(Date.now() - past) / 1000}s`);
+    // It can be stopped while the recorder answers.
+    if (past) {
+      showPausedState(true);
+      console.log(`Paused recording after ${(Date.now() - past) / 1000}s`);
+    }
   } catch (error) {
-    showError(error as any, {title: 'Recording error'});
-    cleanup();
+    await handlePauseError(error, 'Could not pause the recording');
   }
 };
 
 export const resumeRecording = async () => {
-  if (!past) {
+  if (!past || !hasStarted) {
     return;
   }
 
   try {
-    const isPaused = await screenRecorder.isPaused();
-    if (!isPaused) {
-      return;
+    if (await screenRecorder.isPaused()) {
+      await screenRecorder.resume();
     }
 
-    await screenRecorder.resume();
-    setCurrentDurationStart(Date.now());
-    setRecordingTray();
-    console.log(`Resume recording after ${(Date.now() - past) / 1000}s`);
+    if (past) {
+      showPausedState(false);
+      console.log(`Resume recording after ${(Date.now() - past) / 1000}s`);
+    }
   } catch (error) {
-    showError(error as any, {title: 'Recording error'});
-    cleanup();
+    await handlePauseError(error, 'Could not resume the recording');
   }
 };
 
 export const togglePauseRecording = async () => {
-  if (!past) {
+  if (!past || !hasStarted) {
     return;
   }
 
   try {
     await (await screenRecorder.isPaused() ? resumeRecording() : pauseRecording());
   } catch (error) {
-    showError(error as any, {title: 'Recording error'});
-    cleanup();
+    await handlePauseError(error, 'Could not pause or resume the recording');
   }
 };

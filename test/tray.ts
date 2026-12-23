@@ -70,3 +70,16 @@ test('option-clicking the icon pauses the recording', t => {
   t.true(pauseRecording.calledOnce);
   t.true(stopRecording.notCalled);
 });
+
+// A failed pause shows the recording icon again while its animation can still be running.
+test('the pause icon stays when the recording icon was shown twice', async t => {
+  setRecordingTray();
+  setPausedTray();
+  tray.setImage.resetHistory();
+
+  // The animation changes the icon every 20 ms.
+  await new Promise(resolve => {
+    setTimeout(resolve, 100);
+  });
+  t.true(tray.setImage.notCalled);
+});

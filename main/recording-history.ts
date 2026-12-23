@@ -117,10 +117,22 @@ export const addRecording = (newRecording: PastRecording): PastRecording[] => {
   return validRecordings;
 };
 
+// The editor asks before it discards a new recording. One that never got an editor, because its preview
+// failed or wasn't ready yet, would be deleted without a question.
+const isUnseenRecording = ({filePath}: PastRecording) => {
+  const video = Video.fromId(filePath);
+  return Boolean(video?.isNewRecording && !video.hasOpenedEditor);
+};
+
 export const cleanPastRecordings = () => {
   try {
     const recordings = getPastRecordings();
+    const unseenRecordings = recordings.filter(recording => isUnseenRecording(recording));
     for (const recording of recordings) {
+      if (unseenRecordings.includes(recording)) {
+        continue;
+      }
+
       try {
         if (fs.existsSync(recording.filePath)) {
           fs.unlinkSync(recording.filePath);
@@ -130,7 +142,7 @@ export const cleanPastRecordings = () => {
       }
     }
 
-    recordingHistory.set('recordings', []);
+    recordingHistory.set('recordings', unseenRecordings);
   } catch (error) {
     console.error('Failed to clean past recordings:', error);
   }
