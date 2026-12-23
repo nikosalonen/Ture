@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {execa} from 'execa';
 import tempy from 'tempy';
 import {timestampToMilliseconds} from '../../main/common/time';
@@ -27,7 +28,7 @@ const getSize = (text: string) => {
 
 const getHasAudio = (text: string) => /Stream #.*: Audio/.test(text);
 
-export const getVideoMetadata = async (path: string): Promise<{
+export const getVideoMetadata = async (filePath: string): Promise<{
   duration: number;
   encoding: string;
   fps: number;
@@ -35,7 +36,7 @@ export const getVideoMetadata = async (path: string): Promise<{
   hasAudio: boolean;
 }> => {
   try {
-    await execa(ffmpegPath, ['-i', path]);
+    await execa(ffmpegPath, ['-i', filePath]);
   } catch (error) {
     const {stderr} = error as any;
     return {
@@ -106,4 +107,77 @@ export const getBrightestPixel = async (filePath: string, area: {x: number; y: n
   }
 
   return brightest;
+};
+
+// A 4 second video with sound that has only two frames, one at 0 s and one at 2 s, like a
+// recording of a screen that changed once.
+export const createMostlyStillVideo = async () => {
+  const outputPath = tempy.file({extension: 'mp4'});
+  await execa(ffmpegPath, [
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=s=320x240:r=30:d=4',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=d=4',
+    '-vf',
+    'select=\'eq(n,0)+eq(n,60)\'',
+    '-fps_mode',
+    'vfr',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    outputPath,
+  ]);
+  return outputPath;
+};
+
+// These have the exact layout of the recorder's files, which ffmpeg can't write. They are 5 seconds long,
+// have no sound, and have a frame only at 0 s (dark gray), 0.5 s (gray) and 2 s (light gray).
+// fixtures/make-still-recordings.swift makes them.
+export const stillRecordings = {
+  h264: path.resolve(__dirname, '..', 'fixtures', 'still.mp4'),
+  hevc: path.resolve(__dirname, '..', 'fixtures', 'still-hevc.mp4'),
+  proRes: path.resolve(__dirname, '..', 'fixtures', 'still-prores.mov'),
+};
+
+// One second of video with sound in ProRes 422, the codec of Maximum quality recordings.
+export const createMaximumQualityVideo = async () => {
+  const outputPath = tempy.file({extension: 'mov'});
+  await execa(ffmpegPath, [
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=s=320x240:r=30:d=1',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=d=1',
+    '-c:v',
+    'prores_ks',
+    '-pix_fmt',
+    'yuv422p10le',
+    '-c:a',
+    'aac',
+    outputPath,
+  ]);
+  return outputPath;
+};
+
+// Counts how often a player with a fixed frame rate shows a frame, so gaps count as repeated frames.
+// With `isExact`, it counts only the frames that the file has.
+export const getFrameCount = async (filePath: string, {isExact = false}: {isExact?: boolean} = {}) => {
+  const {stderr} = await execa(ffmpegPath, ['-i', filePath, '-map', '0:v', ...(isExact ? ['-fps_mode', 'passthrough'] : []), '-f', 'null', '-'], {reject: false});
+  return Number(stderr.matchAll(/frame=\s*(\d+)/g).toArray().at(-1)?.[1] ?? 0);
+};
+
+// Such as 'yuv420p'. The stream line looks like `Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 320x240`.
+export const getPixelFormat = async (filePath: string) => {
+  const {stderr} = await execa(ffmpegPath, ['-i', filePath], {reject: false});
+  return /Video: .*?, ((?:yuv|gbr|rgb|bgr|pal|gray)\w*)/.exec(stderr)?.[1];
 };

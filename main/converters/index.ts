@@ -2,36 +2,25 @@ import path from 'node:path';
 import tempy from 'tempy';
 import PCancelable, {type OnCancelFunction} from 'p-cancelable';
 import type {Except} from 'type-fest';
-import {Encoding, type Format} from '../common/types';
+import type {Format} from '../common/types';
 import {getFormatExtension} from '../common/constants';
 import {plugins} from '../plugins';
 import {EditServiceContext} from '../plugins/service-context';
 import {settings} from '../common/settings';
-import h264Converters, {crop as h264Crop} from './h264';
+import converters, {crop} from './h264';
 import type {ConvertOptions} from './utils';
 import {convert} from './process';
 
-const converters = new Map([
-  [Encoding.h264, h264Converters],
-]);
-
-const croppingHandlers = new Map([
-  [Encoding.h264, h264Crop],
-]);
-
+// Takes any video that ffmpeg can read. Ture's own recordings are H.264, HEVC or ProRes, depending on
+// the recording quality.
 export const convertTo = (
   format: Format,
   options: Except<ConvertOptions, 'outputPath'> & {defaultFileName: string},
-  encoding: Encoding = Encoding.h264,
 ) => { // eslint-disable-line @typescript-eslint/promise-function-async -- returns a PCancelable; async would wrap it in a plain promise
-  if (!converters.has(encoding)) {
-    throw new Error(`Unsupported encoding: ${encoding}`);
-  }
-
-  const converter = converters.get(encoding)?.get(format);
+  const converter = converters.get(format);
 
   if (!converter) {
-    throw new Error(`Unsupported file format for ${encoding}: ${format}`);
+    throw new Error(`Unsupported file format: ${format}`);
   }
 
   const conversionOptions = {
@@ -39,19 +28,9 @@ export const convertTo = (
     ...options,
   };
 
-  if (options.editService) {
-    const croppingHandler = croppingHandlers.get(encoding);
-
-    if (!croppingHandler) {
-      throw new Error(`Unsupported encoding: ${encoding}`);
-    }
-
-    return convertWithEditPlugin({
-      ...conversionOptions, format, croppingHandler, converter,
-    });
-  }
-
-  return converter(conversionOptions);
+  return options.editService
+    ? convertWithEditPlugin({...conversionOptions, format, converter})
+    : converter(conversionOptions);
 };
 
 const convertWithEditPlugin = PCancelable.fn(
@@ -59,7 +38,6 @@ const convertWithEditPlugin = PCancelable.fn(
     options: ConvertOptions & {
       format: Format;
       converter: (options: ConvertOptions) => PCancelable<string>;
-      croppingHandler: (options: ConvertOptions) => PCancelable<string>;
     },
     onCancel: OnCancelFunction,
   ) => {
@@ -71,7 +49,7 @@ const convertWithEditPlugin = PCancelable.fn(
 
       options.onProgress('Cropping', 0);
 
-      const cropProcess = options.croppingHandler({
+      const cropProcess = crop({
         ...options,
         outputPath: croppedPath,
       });

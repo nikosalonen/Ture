@@ -88,9 +88,10 @@ export const settings = new Store<Settings>({
       type: 'boolean',
       default: true,
     },
+    // Replaced by `enableShortcuts`, see below. A default here would count as a stored value
+    // on every start, and turn the shortcuts back on.
     recordKeyboardShortcut: {
       type: 'boolean',
-      default: true,
     },
     recordAudio: {
       type: 'boolean',

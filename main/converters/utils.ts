@@ -23,6 +23,11 @@ export const makeEven = (number: number) => 2 * Math.round(number / 2);
 
 export const areDimensionsEven = ({width, height}: {width: number; height: number}) => width % 2 === 0 && height % 2 === 0;
 
+// Recordings only have a frame where the screen changed. This ffmpeg filter repeats the frames, also
+// after the last one, so it has to come before any cut. Otherwise a still part has no frames and gets
+// lost. Needs an output that ends at `endTime`, since it adds more than enough frames.
+export const getSteadyFramesFilter = (fps: number, endTime: number) => `fps=${fps},tpad=stop_mode=clone:stop_duration=${endTime}`;
+
 export const extractProgressFromStderr = (stderr: string, conversionStartTime: number, durationMs: number) => {
   const conversionDuration = Date.now() - conversionStartTime;
   const data = stderr.trim();

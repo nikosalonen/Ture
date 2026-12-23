@@ -9,10 +9,16 @@ import {compress, convert} from './process';
 import {
   areDimensionsEven,
   conditionalArgs,
-
+  getSteadyFramesFilter,
   makeEven,
   type ConvertOptions,
 } from './utils';
+
+// Without a cut, the input is the output of an edit plugin, which got a video with steady frames.
+const getFramesFilter = ({fps, endTime}: ConvertOptions, isCut: boolean) => isCut ? getSteadyFramesFilter(fps, endTime) : `fps=${fps}`;
+
+// The filter for GIF and APNG. `-s` would resize too, but less sharp.
+const getSharpFilter = (options: ConvertOptions) => `${getFramesFilter(options, options.shouldCrop)}${options.shouldCrop ? `,scale=${options.width}:${options.height}:flags=lanczos` : ''}`;
 
 // `time ffmpeg -i original.mp4 -vf fps=30,scale=480:-1::flags=lanczos,palettegen palette.png`
 // `time ffmpeg -i original.mp4 -i palette.png -filter_complex 'fps=30,scale=-1:-1:flags=lanczos[x]; [x][1:v]paletteuse' palette.gif`
@@ -58,14 +64,14 @@ const convertToGif = PCancelable.fn(async (options: ConvertOptions, onCancel: PC
         '-i',
         palettePath,
         '-filter_complex',
-        `fps=${options.fps}${options.shouldCrop ? `,scale=${options.width}:${options.height}:flags=lanczos` : ''}[x]; [x][1:v]paletteuse`,
+        `${getSharpFilter(options)}[x]; [x][1:v]paletteuse`,
       ],
       if: hasPalette,
     },
     {
       args: [
         '-vf',
-        `fps=${options.fps}${options.shouldCrop ? `,scale=${options.width}:${options.height}:flags=lanczos` : ''}`,
+        getSharpFilter(options),
       ],
       if: !hasPalette,
     },
@@ -108,6 +114,14 @@ const convertToGif = PCancelable.fn(async (options: ConvertOptions, onCancel: PC
   return options.outputPath;
 });
 
+// Maximum quality recordings are ProRes with 4:2:2 10-bit color. The encoders would keep that,
+// and most players can't show it in MP4, HEVC, WebM or AV1.
+const playableColorArgs = ['-pix_fmt', 'yuv420p'];
+
+const shouldCut = (options: ConvertOptions) => options.shouldCrop || !areDimensionsEven(options);
+
+const getVideoFilter = (options: ConvertOptions) => getFramesFilter(options, shouldCut(options));
+
 // eslint-disable-next-line @typescript-eslint/promise-function-async
 const convertToMp4 = (options: ConvertOptions) => convert(options.outputPath, {
   onProgress(progress, estimate) {
@@ -117,7 +131,8 @@ const convertToMp4 = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
-  '-r', options.fps.toString(),
+  ...playableColorArgs,
+  '-vf', getVideoFilter(options),
   {
     args: ['-an'],
     if: options.shouldMute,
@@ -131,7 +146,7 @@ const convertToMp4 = (options: ConvertOptions) => convert(options.outputPath, {
       '-to',
       options.endTime.toString(),
     ],
-    if: options.shouldCrop || !areDimensionsEven(options),
+    if: shouldCut(options),
   },
   options.outputPath,
 ));
@@ -157,7 +172,8 @@ const convertToWebm = (options: ConvertOptions) => convert(options.outputPath, {
   '-codec:a', 'vorbis',
   '-ac', '2', // https://stackoverflow.com/questions/19004762/ffmpeg-covert-from-mp4-to-webm-only-working-on-some-files
   '-strict', '-2', // Needed because `vorbis` is experimental
-  '-r', options.fps.toString(),
+  ...playableColorArgs,
+  '-vf', getVideoFilter(options),
   {
     args: ['-an'],
     if: options.shouldMute,
@@ -171,7 +187,7 @@ const convertToWebm = (options: ConvertOptions) => convert(options.outputPath, {
       '-to',
       options.endTime.toString(),
     ],
-    if: options.shouldCrop || !areDimensionsEven(options),
+    if: shouldCut(options),
   },
   options.outputPath,
 ));
@@ -185,7 +201,8 @@ const convertToAv1 = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
-  '-r', options.fps.toString(),
+  ...playableColorArgs,
+  '-vf', getVideoFilter(options),
   '-c:v', 'libaom-av1',
   '-c:a', 'libopus',
   '-crf', '34',
@@ -209,7 +226,7 @@ const convertToAv1 = (options: ConvertOptions) => convert(options.outputPath, {
       '-to',
       options.endTime.toString(),
     ],
-    if: options.shouldCrop || !areDimensionsEven(options),
+    if: shouldCut(options),
   },
   options.outputPath,
 ));
@@ -223,7 +240,8 @@ const convertToHevc = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
-  '-r', options.fps.toString(),
+  ...playableColorArgs,
+  '-vf', getVideoFilter(options),
   '-c:v', 'libx265',
   '-c:a', 'libopus',
   '-preset', 'medium',
@@ -241,7 +259,7 @@ const convertToHevc = (options: ConvertOptions) => convert(options.outputPath, {
       '-to',
       options.endTime.toString(),
     ],
-    if: options.shouldCrop || !areDimensionsEven(options),
+    if: shouldCut(options),
   },
   options.outputPath,
 ));
@@ -255,7 +273,9 @@ const convertToApng = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
-  '-vf', `fps=${options.fps}${options.shouldCrop ? `,scale=${options.width}:${options.height}:flags=lanczos` : ''}`,
+  '-vf', getSharpFilter(options),
+  // ProRes would give 16 bits per color, which makes the file much larger.
+  '-pix_fmt', 'rgb24',
   // Strange for APNG instead of -loop it uses -plays see: https://stackoverflow.com/questions/43795518/using-ffmpeg-to-create-looping-apng
   '-plays', settings.get('loopExports') ? '0' : '1', // 0 == forever; 1 == no loop
   {
@@ -283,6 +303,7 @@ export const crop = (options: ConvertOptions) => convert(options.outputPath, {
   endTime: options.endTime,
 }, conditionalArgs(
   '-i', options.inputPath,
+  '-vf', getSteadyFramesFilter(options.fps, options.endTime),
   '-s', `${makeEven(options.width)}x${makeEven(options.height)}`,
   '-ss', options.startTime.toString(),
   '-to', options.endTime.toString(),

@@ -47,7 +47,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   private text = 'Loading…';
   private percentage = 0;
 
-  private readonly context: ShareServiceContext;
+  private context: ShareServiceContext;
   private process?: PCancelable<void>;
   private areOutputActionsDisabled = false;
   private error?: Error | undefined;
@@ -56,26 +56,32 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   private previewImage?: {path: string; data: string} | undefined;
   private readonly previewImageLoading: Promise<void>;
 
-  private readonly _start = PCancelable.fn(async (onCancel: OnCancelFunction) => {
+  private readonly _start = PCancelable.fn(async (context: ShareServiceContext, onCancel: OnCancelFunction) => {
     this.error = undefined;
     this.text = 'Loading…';
-    const action = this.options.service.action(this.context) as any;
+    const action = this.options.service.action(context) as any;
 
     onCancel(() => {
       if (action.cancel && typeof action.cancel === 'function') {
         action.cancel();
       }
 
-      this.context.isCanceled = true;
+      context.isCanceled = true;
     });
 
     try {
       await action;
+
+      // `cancel` has set the status, and a retry may have changed it since.
+      if (context.isCanceled) {
+        return;
+      }
+
       this.status = ExportStatus.completed;
       this.text = 'Export completed';
       this.emit('updated', this.data);
     } catch (error) {
-      this.captureError(error as any);
+      this.captureRunError(context, error as Error);
     }
   });
 
@@ -91,20 +97,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
 
     this.description = `${this.conversionOptions.width} x ${this.conversionOptions.height} at ${this.conversionOptions.fps} FPS`;
 
-    this.context = new ShareServiceContext({
-      plugin: options.plugin,
-      format,
-      prettyFormat: prettifyFormat(format),
-      defaultFileName: this.title,
-      filePath: this.filePath,
-      onProgress: this.onProgress,
-      onCancel: this.cancel,
-    });
-
-    // Used for built-in plugins like save-to-disk
-    for (const [key, value] of Object.entries(options.extras)) {
-      (this.context as any)[key] = value;
-    }
+    this.context = this.createServiceContext();
 
     setExportMenuItemState(true);
   }
@@ -188,11 +181,13 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   };
 
   start = async () => {
+    const {context} = this;
+
     try {
-      this.process = this._start();
+      this.process = this._start(context);
       await this.process;
     } catch (error) {
-      this.captureError(error as any);
+      this.captureRunError(context, error as Error);
     }
   };
 
@@ -216,12 +211,40 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   };
 
   retry = () => {
+    // The old context may be canceled, and the run that used it may still be stopping.
+    this.context = this.createServiceContext();
     this.status = ExportStatus.inProgress;
     this.error = undefined;
     this.text = '';
     this.start();
     this.emit('updated', this.data);
   };
+
+  private createServiceContext() {
+    const {plugin, extras} = this.options;
+
+    const context: ShareServiceContext = new ShareServiceContext({
+      plugin,
+      format: this.format,
+      prettyFormat: prettifyFormat(this.format),
+      defaultFileName: this.title,
+      filePath: this.filePath,
+      // A plugin can ignore a cancel and go on while a retry runs. Its old run must not change the retry.
+      onProgress: (text, percentage) => {
+        if (context === this.context) {
+          this.onProgress(text, percentage);
+        }
+      },
+      onCancel: () => {
+        if (context === this.context) {
+          this.cancel();
+        }
+      },
+    });
+
+    // Used for built-in plugins like save-to-disk
+    return Object.assign(context, extras);
+  }
 
   private readonly captureError = (error: Error, fromConversion = false) => {
     if ((error as CancelError).isCanceled) {
@@ -238,6 +261,15 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
     }
 
     this.emit('updated', this.data);
+  };
+
+  // The user doesn't need to hear about a run that they canceled, but the log keeps a real failure.
+  private readonly captureRunError = (context: ShareServiceContext, error: Error) => {
+    if (!context.isCanceled) {
+      this.captureError(error);
+    } else if (!(error as CancelError).isCanceled) {
+      console.error('[export] a canceled export failed', error);
+    }
   };
 
   private readonly captureConversionError = (error: Error) => this.captureError(error, true);

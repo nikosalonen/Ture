@@ -41,7 +41,8 @@ const setupRemoteState = async <State, Actions extends Record<string, (...args: 
     renderersMap.get(id)?.add(window);
     const unsubscribe = subscribe?.(id);
 
-    window.on('close', () => {
+    // Not on 'close': the user can cancel that, and the window then still needs updates.
+    window.on('closed', () => {
       renderersMap.get(id)?.delete(window);
       unsubscribe?.();
     });

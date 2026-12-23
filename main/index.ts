@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {mark} from './utils/perf';
 import {listenToSignalFirst} from './utils/signals';
+import {cleanUpOnQuit, QUIT_TIMEOUT_MS} from './utils/quit-cleanup';
 import {setupRendererApi} from './renderer-api';
 import {REPO_URL} from './utils/repository';
 
@@ -63,7 +64,6 @@ Object.defineProperty(app, 'isInApplicationsFolder', {
 });
 
 const filesToOpen: string[] = [];
-let onExitCleanupComplete = false;
 
 app.commandLine.appendSwitch('--enable-features', 'OverlayScrollbar');
 
@@ -274,8 +274,6 @@ app.on('window-all-closed', () => {
   });
 })();
 
-const QUIT_TIMEOUT_MS = 5000;
-
 const performQuitCleanup = async () => {
   try {
     const {stopRecordingWithNoEdit} = require('./aperture');
@@ -292,25 +290,7 @@ const performQuitCleanup = async () => {
   }
 };
 
-app.on('before-quit', (event: any) => {
-  if (onExitCleanupComplete) {
-    return;
-  }
-
-  event.preventDefault();
-
-  const forceQuit = setTimeout(() => {
-    console.log('Force quitting after timeout');
-    onExitCleanupComplete = true;
-    app.exit(0);
-  }, QUIT_TIMEOUT_MS);
-
-  performQuitCleanup().finally(() => {
-    clearTimeout(forceQuit);
-    onExitCleanupComplete = true;
-    app.quit();
-  });
-});
+cleanUpOnQuit(performQuitCleanup);
 
 let isExitingOnSignal = false;
 
@@ -325,7 +305,6 @@ const handleSignal = (signal: 'SIGTERM' | 'SIGINT') => () => {
 
   isExitingOnSignal = true;
   console.log(`Received ${signal}, quitting...`);
-  onExitCleanupComplete = true;
 
   const forceExit = setTimeout(() => {
     app.exit(0);

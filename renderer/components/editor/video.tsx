@@ -1,5 +1,5 @@
 import {useRef, useEffect, useState} from 'react';
-import useEditorWindowState from 'hooks/editor/use-editor-window-state';
+import useVideoSource from 'hooks/editor/use-video-source';
 import type {SaveSnapshotRequest} from 'common/types';
 import {ipcRenderer as ipc} from '../../utils/ipc';
 import {popupMenu} from '../../utils/menu-actions';
@@ -33,8 +33,7 @@ const getVideoProps = (propsArray: Array<React.DetailedHTMLProps<React.VideoHTML
 const Video = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement>();
-  const {filePath} = useEditorWindowState();
-  const src = `file://${filePath}`;
+  const src = useVideoSource();
 
   const videoTimeContainer = VideoTimeContainer.useContainer();
   const videoMetadataContainer = VideoMetadataContainer.useContainer();

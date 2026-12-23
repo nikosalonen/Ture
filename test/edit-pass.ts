@@ -51,7 +51,7 @@ const runOnBrighteningVideo = async (options: Parameters<typeof runEditPass>[0][
 test('runEditPass hides the areas and keeps only the exported range when there are no clips', async t => {
   // The editor's audio flag is false on purpose: the source's audio is kept anyway, unless muted.
   const result = await runOnBrighteningVideo({
-    startTime: 0.5, endTime: 1.5, redactions: videoRedactions, shouldMute: false, hasAudio: false,
+    startTime: 0.5, endTime: 1.5, fps: 30, redactions: videoRedactions, shouldMute: false, hasAudio: false,
   });
 
   try {
@@ -74,7 +74,7 @@ test('runEditPass hides the areas in the timeline pass', async t => {
     id: 'only', startTime: 0.5, endTime: 1.5, speed: 1,
   }];
   const result = await runOnBrighteningVideo({
-    startTime: 0, endTime: 2, clips, redactions: videoRedactions, shouldMute: true, hasAudio: true,
+    startTime: 0, endTime: 2, fps: 30, clips, redactions: videoRedactions, shouldMute: true, hasAudio: true,
   });
 
   try {
@@ -91,6 +91,8 @@ test('runEditPass hides the areas in the timeline pass', async t => {
 test('runEditPass leaves the file and range alone when there is nothing to do', async t => {
   const inputPath = '/not/read.mp4';
   t.deepEqual(await runEditPass({
-    inputPath, options: {startTime: 3, endTime: 10, shouldMute: false}, onProgress() {},
+    inputPath, options: {
+      startTime: 3, endTime: 10, fps: 30, shouldMute: false,
+    }, onProgress() {},
   }), {inputPath, startTime: 3, endTime: 10});
 });

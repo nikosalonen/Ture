@@ -150,7 +150,7 @@ export default class KapWindow<State = any> {
       KapWindow.hideDockIfUnused();
     });
 
-    this.browserWindow.on('close', this.cleanup);
+    // Not on 'close': the user can cancel that, and the window then still needs its handlers.
     this.browserWindow.on('closed', () => {
       this.cleanup();
       KapWindow.hideDockIfUnused();

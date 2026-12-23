@@ -9,8 +9,10 @@ import {renderTimeline} from '../main/converters/timeline';
 import {
   createBrighteningVideo,
   getBrightestPixel,
+  getFrameCount,
   getGrayPixel,
   getVideoMetadata,
+  stillRecordings,
 } from './helpers/video-utils';
 import {almostEquals} from './helpers/assertions';
 
@@ -65,6 +67,7 @@ test('renderRedactions hides the area for the whole video and keeps its length a
     keepAudio: true,
     startTime: 0,
     endTime: 2,
+    fps: 30,
     onProgress() {},
   });
 
@@ -95,6 +98,7 @@ test('renderRedactions keeps only the exported range', async t => {
     keepAudio: true,
     startTime: 0.5,
     endTime: 1.5,
+    fps: 30,
     onProgress() {},
   });
 
@@ -117,6 +121,35 @@ test('renderRedactions keeps only the exported range', async t => {
   }
 });
 
+test('renderRedactions keeps the still parts of a recording', async t => {
+  const inputPath = stillRecordings.h264;
+  const outputPath = await renderRedactions({
+    inputPath,
+    redactions: {
+      width: 320,
+      height: 240,
+      areas: [{
+        x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
+      }],
+    },
+    keepAudio: true,
+    startTime: 1,
+    endTime: 3,
+    fps: 30,
+    onProgress() {},
+  });
+
+  try {
+    t.true(almostEquals(await getFrameCount(outputPath), 60, 1));
+    // The screen changes at 2 s, which is 1 s into the result.
+    t.true(almostEquals(await getGrayPixel(outputPath, 200, 150, 0.5), await getGrayPixel(inputPath, 200, 150, 0.5), 5));
+    t.true(almostEquals(await getGrayPixel(outputPath, 200, 150, 1.5), await getGrayPixel(inputPath, 200, 150, 2), 5));
+    t.true(await getGrayPixel(outputPath, 50, 40, 0.5) < 10);
+  } finally {
+    await fs.promises.unlink(outputPath);
+  }
+});
+
 test('renderRedactions keeps audio only when asked, and works on a video without audio', async t => {
   const area = {
     x: 20, y: 20, width: 60, height: 40, mode: 'box', strength: 1,
@@ -130,6 +163,7 @@ test('renderRedactions keeps audio only when asked, and works on a video without
     keepAudio,
     startTime: 0,
     endTime: 1,
+    fps: 30,
     onProgress() {},
   });
 

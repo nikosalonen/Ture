@@ -20,23 +20,42 @@ export const app = {
 };
 
 let nextWindowId = 1;
+const windows: BrowserWindow[] = [];
 
 // Like Electron, emits 'show' and 'hide' with the window as `this` for listeners.
 export class BrowserWindow extends EventEmitter {
   readonly id = nextWindowId++;
-  readonly webContents = new EventEmitter();
+  readonly webContents = Object.assign(new EventEmitter(), {send: sinon.fake()});
+  setIgnoreMouseEvents = sinon.fake();
+  setAlwaysOnTop = sinon.fake();
+  setVisibleOnAllWorkspaces = sinon.fake();
   loadFile = sinon.fake.resolves(undefined);
   // eslint-disable-next-line @typescript-eslint/naming-convention
   loadURL = sinon.fake.resolves(undefined);
   focus = sinon.fake();
   private visible = false;
+  private destroyed = false;
 
   constructor(readonly options: Record<string, unknown> = {}) {
     super();
+    windows.push(this);
+  }
+
+  static getAllWindows() {
+    return windows.filter(window => !window.isDestroyed());
+  }
+
+  static fromWebContents(webContents: unknown) {
+    return windows.find(window => window.webContents === webContents) ?? null;
   }
 
   isDestroyed() {
-    return false;
+    return this.destroyed;
+  }
+
+  destroy() {
+    this.destroyed = true;
+    this.emit('closed');
   }
 
   isVisible() {
@@ -46,6 +65,10 @@ export class BrowserWindow extends EventEmitter {
   show() {
     this.visible = true;
     this.emit('show');
+  }
+
+  showInactive() {
+    this.show();
   }
 
   hide() {
@@ -58,11 +81,13 @@ export class BrowserWindow extends EventEmitter {
 export const Menu = {
   buildFromTemplate: sinon.fake((template: unknown[]) => ({template})),
   setApplicationMenu: sinon.fake(),
+  getApplicationMenu: sinon.fake.returns(null),
 };
 
 // The electron-store package registers an IPC handler for renderer stores.
 export const ipcMain = {
   on: sinon.fake(),
+  removeListener: sinon.fake(),
 };
 
 export const shell = {
@@ -83,6 +108,27 @@ export class ClipboardItem {
 export const systemPreferences = {
   getMediaAccessStatus: sinon.fake.returns('granted'),
   askForMediaAccess: sinon.fake.resolves(true),
+  subscribeWorkspaceNotification: sinon.fake((): number => systemPreferences.subscribeWorkspaceNotification.callCount),
+  unsubscribeWorkspaceNotification: sinon.fake(),
+};
+
+const display = {
+  id: 1,
+  bounds: {
+    x: 0, y: 0, width: 800, height: 600,
+  },
+};
+
+export const screen = Object.assign(new EventEmitter(), {
+  getAllDisplays: () => [display],
+  getDisplayNearestPoint: () => display,
+  getCursorScreenPoint: () => ({x: 0, y: 0}),
+});
+
+export const globalShortcut = {
+  register: sinon.fake.returns(true),
+  unregister: sinon.fake(),
+  isRegistered: () => true,
 };
 
 export const dialog = {

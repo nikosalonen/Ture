@@ -156,7 +156,6 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
             this.emit('cancel');
           },
         },
-        this.video.encoding,
       );
       onCancel(() => conversionProcess.cancel());
       return conversionProcess;
