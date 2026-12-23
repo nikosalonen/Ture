@@ -106,6 +106,11 @@ export const resetTray = () => {
 };
 
 export const setRecordingTray = () => {
+  // The icon can already be animated. A second animation at the same time could not be stopped.
+  if (trayAnimation) {
+    clearTimeout(trayAnimation);
+  }
+
   animateIcon();
 
   // Also drop the click handler of a paused recording, which is still there after resuming from the menu or with a shortcut.

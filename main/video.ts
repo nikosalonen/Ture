@@ -6,6 +6,7 @@ import {getEncoding, convertToH264} from './utils/encoding';
 import {Encoding, type ApertureOptions, type VideoRedactions} from './common/types';
 import {generateTimestampedName} from './utils/timestamped-name';
 import {generatePreviewImage} from './utils/image-preview';
+import {showError} from './utils/errors';
 import {windowManager} from './windows/manager';
 
 type VideoOptions = {
@@ -29,11 +30,13 @@ export class Video {
   previewPath?: string | undefined;
   dragIcon?: NativeImage;
   isNewRecording = false;
+  hasOpenedEditor = false;
   isReady = false;
   previewImage?: {path: string; data: string} | undefined;
 
   private readonly readyPromise: Promise<void>;
-  private previewReadyPromise: Promise<string | undefined>;
+  private previewReadyPromise: Promise<string | undefined> | undefined;
+  private openingEditorPromise: Promise<void> | undefined;
 
   constructor(options: VideoOptions) {
     this.filePath = options.filePath;
@@ -46,12 +49,8 @@ export class Video {
 
     Video.all.set(this.filePath, this);
 
-    const readyPromise = this.collectInfo();
-    this.readyPromise = readyPromise;
-    this.previewReadyPromise = (async () => {
-      await readyPromise;
-      return this.getPreviewPath();
-    })();
+    this.readyPromise = this.collectInfo();
+    this.previewReadyPromise = this.preparePreview();
   }
 
   static fromId(id: string) {
@@ -119,6 +118,7 @@ export class Video {
   }
 
   async whenPreviewReady() {
+    this.previewReadyPromise ??= this.preparePreview();
     const pendingPreview = this.previewReadyPromise;
     const previewPath = await pendingPreview;
 
@@ -126,14 +126,43 @@ export class Video {
     // caller to notice makes it again.
     if (previewPath && this.previewReadyPromise === pendingPreview && !fs.existsSync(previewPath)) {
       this.previewPath = undefined;
-      this.previewReadyPromise = this.getPreviewPath();
+      this.previewReadyPromise = this.preparePreview();
     }
 
     return this.previewReadyPromise;
   }
 
+  // Opens the editor, or shows an error if that fails. Making the preview can take long, and the video can
+  // be opened again meanwhile, which must not open a second editor.
   async openEditorWindow() {
-    return windowManager.editor?.open(this);
+    this.openingEditorPromise ??= this.tryToOpenEditorWindow();
+    return this.openingEditorPromise;
+  }
+
+  private async tryToOpenEditorWindow() {
+    try {
+      await windowManager.editor?.open(this);
+      this.hasOpenedEditor = true;
+    } catch (error) {
+      showError(error as Error, {
+        title: 'Could not open the video in the editor',
+        explanation: `The video file is still there, and you can try to open it again:\n${this.filePath}`,
+        filePath: this.filePath,
+      });
+    } finally {
+      this.openingEditorPromise = undefined;
+    }
+  }
+
+  private async preparePreview() {
+    try {
+      await this.readyPromise;
+      return await this.getPreviewPath();
+    } catch (error) {
+      // The cause can go away, such as a full disk, so the next caller tries again.
+      this.previewReadyPromise = undefined;
+      throw error;
+    }
   }
 
   private async collectInfo() {

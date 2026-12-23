@@ -1,6 +1,6 @@
 import process from 'node:process';
 import path from 'node:path';
-import {app} from 'electron';
+import {app, shell} from 'electron';
 import ensureError from 'ensure-error';
 import cleanStack from 'clean-stack';
 import {windowManager} from '../windows/manager';
@@ -25,13 +25,18 @@ const getPrettyStack = (error: Error) => {
   return cleanStack(error.stack ?? '', {pretty: true, basePath: pluginsPath});
 };
 
+// `explanation` is shown above the technical details. `filePath` adds a button that shows that file.
 export const showError = async (
   error: Error,
   {
     title: customTitle,
+    explanation,
+    filePath,
     plugin,
   }: {
     title?: string;
+    explanation?: string;
+    filePath?: string;
     plugin?: InstalledPlugin;
   } = {},
 ) => {
@@ -44,6 +49,13 @@ export const showError = async (
   if (shouldIgnoreError(`${title}\n${detail}`)) {
     return;
   }
+
+  const showInFinderButton = filePath && {
+    label: 'Show in Finder',
+    action() {
+      shell.showItemInFolder(filePath);
+    },
+  };
 
   const mainButtons = [
     'Close',
@@ -65,14 +77,16 @@ export const showError = async (
     },
   };
 
+  const buttons = [...mainButtons, showInFinderButton, openIssueButton].filter(Boolean);
+
   return windowManager.dialog?.open({
     title,
-    detail,
+    detail: explanation ? `${explanation}\n\n${detail}` : detail,
     cancelId: 0,
     // Plugin errors have always made Open Issue the default. Ture's own errors
     // keep Close, so pressing Return on a full disk doesn't open GitHub.
-    defaultId: openIssueButton && isThirdPartyPlugin(plugin) ? 2 : 0,
-    buttons: [...mainButtons, openIssueButton].filter(Boolean),
+    defaultId: openIssueButton && isThirdPartyPlugin(plugin) ? buttons.indexOf(openIssueButton) : 0,
+    buttons,
   });
 };
 
