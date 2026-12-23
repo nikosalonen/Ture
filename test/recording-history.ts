@@ -208,6 +208,25 @@ test('`hasActiveRecording()` with unknown corrupt recording', async t => {
   t.is(recordingHistory.get('recordings').length, 0);
 });
 
+test('`hasActiveRecording()` keeps a recording that started while the dialog was open', async t => {
+  setStoredHistory('activeRecording', {
+    filePath: corrupt,
+    name: 'Corrupt',
+    date: new Date().toISOString(),
+    apertureOptions: {},
+    plugins: {},
+  });
+
+  const checkPromise = hasActiveRecording();
+  await dialog.waitForDialog();
+
+  setCurrentRecording({filePath: 'new/path', apertureOptions: {} as any, plugins: {}});
+  await dialog.fakeAction(0);
+  t.true(await checkPromise);
+
+  t.is(recordingHistory.get('activeRecording')?.filePath, 'new/path');
+});
+
 test('`setCurrentRecording()`', t => {
   setCurrentRecording({
     filePath: 'some/path',

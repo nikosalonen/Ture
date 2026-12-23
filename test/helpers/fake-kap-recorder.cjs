@@ -4,7 +4,8 @@
 // Stands in for native/recorder in tests (test/mocks/native-binary.ts). It speaks
 // kap-recorder's stdin/stdout protocol without recording, and writes the options
 // it got into the destination file so tests can check them.
-// FAKE_KAP_RECORDER=fail makes it fail before the recording starts.
+// FAKE_KAP_RECORDER=fail makes it fail before the recording starts, and
+// FAKE_KAP_RECORDER=fail-stop makes it fail when it finishes the file.
 
 const fs = require('node:fs');
 const process = require('node:process');
@@ -53,6 +54,11 @@ readline.createInterface({input: process.stdin}).on('line', line => {
 });
 
 process.on('SIGTERM', () => {
+  if (process.env.FAKE_KAP_RECORDER === 'fail-stop') {
+    console.error('Could not finish the recording: The disk is full.');
+    process.exit(1);
+  }
+
   process.exit(0);
 });
 

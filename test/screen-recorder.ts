@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 import ava from 'ava';
+import sinon from 'sinon';
 import {Encoding, type ApertureOptions} from '../main/common/types';
 import type * as ScreenRecorderModule from '../main/utils/screen-recorder';
 import {mockImport} from './helpers/mocks';
@@ -91,6 +92,47 @@ test('a failed start reports what kap-recorder said', async t => {
   await t.throwsAsync(recorder.startRecording(options), {
     message: 'Could not start the recording: Missing screen capture permissions.',
   });
+});
+
+test('a new recording can start after kap-recorder died during one', async t => {
+  const recorder = new ScreenRecorder();
+  const cutOffFilePath = await recorder.startRecording(options);
+
+  (recorder as any).subprocess.kill('SIGKILL');
+  await t.throwsAsync(recorder.finished!, {message: /SIGKILL/});
+
+  const filePath = await recorder.startRecording(options);
+  t.not(filePath, cutOffFilePath);
+  t.is(await recorder.stopRecording(), filePath);
+  fs.rmSync(cutOffFilePath);
+  fs.rmSync(filePath);
+});
+
+test('a recorder that dies late after a failed start leaves the next recording alone', async t => {
+  const recorder = new ScreenRecorder();
+  const timeout = sinon.stub(AbortSignal, 'timeout').returns(AbortSignal.abort());
+  const started = recorder.startRecording(options);
+  const {subprocess} = recorder as any;
+  await t.throwsAsync(started, {code: 'RECORDER_TIMEOUT'});
+  timeout.restore();
+
+  const filePath = await recorder.startRecording(options);
+  await t.throwsAsync(subprocess);
+
+  t.is(await recorder.stopRecording(), filePath);
+  fs.rmSync(filePath);
+});
+
+// Something else can end it with SIGTERM, such as Activity Monitor. It then finishes the file first.
+test('stopping returns the file of a kap-recorder that already ended without an error', async t => {
+  const recorder = new ScreenRecorder();
+  const filePath = await recorder.startRecording(options);
+
+  (recorder as any).subprocess.kill('SIGTERM');
+  await recorder.finished;
+
+  t.is(await recorder.stopRecording(), filePath);
+  fs.rmSync(filePath);
 });
 
 test('commands need a running recording', async t => {

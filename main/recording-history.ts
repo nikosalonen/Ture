@@ -128,8 +128,10 @@ export const cleanPastRecordings = () => {
   try {
     const recordings = getPastRecordings();
     const unseenRecordings = recordings.filter(recording => isUnseenRecording(recording));
+    // Ture still asks the user about this one, and asks again at the next launch.
+    const unansweredFilePath = recordingHistory.get('activeRecording')?.filePath;
     for (const recording of recordings) {
-      if (unseenRecordings.includes(recording)) {
+      if (unseenRecordings.includes(recording) || recording.filePath === unansweredFilePath) {
         continue;
       }
 
@@ -163,9 +165,28 @@ export const cleanUpRecordingPlugins = (usedPlugins: ActiveRecording['plugins'])
   }
 };
 
+// Why a recording is incomplete, for the dialog that offers it.
+type IncompleteReason = {
+  title: string;
+  detail: string;
+};
+
+const tureCrashed: IncompleteReason = {
+  title: 'Ture didn\'t shut down correctly.',
+  detail: 'Looks like Ture crashed during a recording.',
+};
+
+const recorderFailed: IncompleteReason = {
+  title: 'The recording was cut off.',
+  detail: 'The recorder stopped before the recording was finished.',
+};
+
 export const handleIncompleteRecording = async (recording: ActiveRecording) => {
   cleanUpRecordingPlugins(recording.plugins);
+  return offerIncompleteRecording(recording, tureCrashed);
+};
 
+const offerIncompleteRecording = async (recording: ActiveRecording, reason: IncompleteReason) => {
   try {
     await execa(ffmpegPath, [
       '-i', recording.filePath,
@@ -176,13 +197,13 @@ export const handleIncompleteRecording = async (recording: ActiveRecording) => {
       '-f', 'null', '-',
     ]);
   } catch (error) {
-    return handleCorruptRecording(recording, (error as any).stderr);
+    return handleCorruptRecording(recording, reason, (error as any).stderr);
   }
 
-  return handleRecording(recording);
+  return handleRecording(recording, reason);
 };
 
-const handleRecording = async (recording: ActiveRecording) => {
+const handleRecording = async (recording: ActiveRecording, reason: IncompleteReason) => {
   addRecording({
     filePath: recording.filePath,
     name: recording.name,
@@ -190,8 +211,8 @@ const handleRecording = async (recording: ActiveRecording) => {
   });
 
   return windowManager.dialog?.open({
-    title: 'Ture didn\'t shut down correctly.',
-    detail: 'Looks like Ture crashed during a recording. Ture was able to locate the file and it appears to be playable.',
+    title: reason.title,
+    detail: `${reason.detail} Ture was able to locate the file and it appears to be playable.`,
     buttons: [
       'Close',
       {
@@ -235,10 +256,10 @@ const knownErrors = [{
   },
 }];
 
-const handleCorruptRecording = async (recording: ActiveRecording, error: string) => {
+const handleCorruptRecording = async (recording: ActiveRecording, reason: IncompleteReason, error: string) => {
   const options: any = {
-    title: 'Ture didn\'t shut down correctly.',
-    detail: `Looks like Ture crashed during a recording. We were able to locate the file. Unfortunately, it appears to be corrupt.\n\n${error}`,
+    title: reason.title,
+    detail: `${reason.detail} We were able to locate the file. Unfortunately, it appears to be corrupt.\n\n${error}`,
     cancelId: 0,
     defaultId: 2,
     buttons: [
@@ -329,12 +350,32 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
   return windowManager.dialog?.open(options);
 };
 
+// A new recording can start while the user is still asked about the previous one. Don't forget the new one.
+const forgetActiveRecording = ({filePath}: ActiveRecording) => {
+  if (recordingHistory.get('activeRecording')?.filePath === filePath) {
+    recordingHistory.delete('activeRecording');
+  }
+};
+
+// Offers the active recording after its recorder failed. Unlike after a crash of Ture, the plugins'
+// didStopRecording hook runs as usual, so this doesn't call their cleanUp.
+export const offerCutOffRecording = async () => {
+  const activeRecording = recordingHistory.get('activeRecording');
+
+  if (!activeRecording) {
+    return;
+  }
+
+  await offerIncompleteRecording(activeRecording, recorderFailed);
+  forgetActiveRecording(activeRecording);
+};
+
 export const hasActiveRecording = async () => {
   const activeRecording = recordingHistory.get('activeRecording');
 
   if (activeRecording) {
     await handleIncompleteRecording(activeRecording);
-    recordingHistory.delete('activeRecording');
+    forgetActiveRecording(activeRecording);
     return true;
   }
 
