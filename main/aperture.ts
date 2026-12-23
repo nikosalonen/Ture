@@ -12,7 +12,12 @@ import {getRecordingAudioDeviceId} from './utils/devices';
 import {ScreenRecorder, supportedVideoCodecs} from './utils/screen-recorder';
 import {showError} from './utils/errors';
 import {RecordServiceContext, type RecordServiceState} from './plugins/service-context';
-import {setCurrentRecording, updatePluginState, stopCurrentRecording} from './recording-history';
+import {
+  setCurrentRecording,
+  updatePluginState,
+  stopCurrentRecording,
+  offerCutOffRecording,
+} from './recording-history';
 import {Recording} from './video';
 import {Encoding, type ApertureOptions, type StartRecordingOptions} from './common/types';
 import type {InstalledPlugin} from './plugins/plugin';
@@ -83,6 +88,15 @@ const cleanup = async () => {
   serviceState.clear();
 
   setCropperShortcutAction();
+};
+
+// Ends a recording whose recorder failed, and offers the user what it recorded until then.
+const handleRecorderFailure = (error: unknown) => {
+  showError(error as Error, {title: 'Recording error'});
+  cleanup();
+  offerCutOffRecording().catch((offerError: unknown) => {
+    console.error('Could not offer the recording that was cut off:', offerError);
+  });
 };
 
 export const startRecording = async (options: StartRecordingOptions) => {
@@ -196,9 +210,8 @@ export const startRecording = async (options: StartRecordingOptions) => {
       return;
     }
 
-    showError(error as Error, {title: 'Recording error'});
     past = undefined;
-    cleanup();
+    handleRecorderFailure(error);
   });
 
   await callPlugins('didStartRecording');
@@ -220,8 +233,7 @@ export const stopRecording = async () => {
     setOverallDuration(0);
     setCurrentDurationStart(0);
   } catch (error) {
-    showError(error as any, {title: 'Recording error'});
-    cleanup();
+    handleRecorderFailure(error);
     return;
   }
 

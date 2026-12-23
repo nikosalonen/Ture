@@ -4,7 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import type {Tray} from 'electron';
 import ava from 'ava';
-import sinon from 'sinon';
+import sinon, {type SinonSpy} from 'sinon';
 import type * as ApertureModule from '../main/aperture';
 import type * as SettingsModule from '../main/common/settings';
 import type * as RecordingHistoryModule from '../main/recording-history';
@@ -13,6 +13,8 @@ import type * as ScreenRecorderModule from '../main/utils/screen-recorder';
 import type * as TrackDurationModule from '../main/utils/track-duration';
 import type * as VideoModule from '../main/video';
 import type * as DialogMock from './mocks/dialog';
+import type * as ElectronMock from './mocks/electron';
+import type * as PluginsMock from './mocks/plugins';
 import type * as WindowManagerMock from './mocks/window-manager';
 import {mockImport} from './helpers/mocks';
 
@@ -22,11 +24,12 @@ const test = ava.serial;
 mockImport('electron-better-ipc', 'electron-better-ipc');
 mockImport('./native-binary', 'native-binary');
 mockImport('./menus/cog', 'cog-menu');
-mockImport('./plugins', 'plugins');
+const {plugins} = mockImport('./plugins', 'plugins') as typeof PluginsMock;
 mockImport('./plugins/service-context', 'service-context');
 const {windowManager} = mockImport('./windows/manager', 'window-manager') as typeof WindowManagerMock;
 mockImport('../windows/manager', 'window-manager');
-const {showDialog, waitForDialog} = require('./mocks/dialog') as typeof DialogMock;
+const {shell} = require('./mocks/electron') as typeof ElectronMock;
+const {fakeAction, showDialog, waitForDialog} = require('./mocks/dialog') as typeof DialogMock;
 // Electron adds this. The error dialog needs it for its Open Issue button.
 (process as any).getSystemVersion = () => '27.0';
 
@@ -49,6 +52,7 @@ class FakeTray extends EventEmitter {
   popUpContextMenu = sinon.fake();
 }
 
+let startRecorder: SinonSpy;
 const tray = new FakeTray();
 initializeTray(tray as unknown as Tray);
 
@@ -89,6 +93,19 @@ const isShownAsPaused = () => {
   return isPauseIcon === (getCurrentDurationStart() === 0) ? isPauseIcon : undefined;
 };
 
+// Ends the recorder without a stop, like a crash does.
+const killRecorder = () => {
+  startRecorder.lastCall.thisValue.subprocess.kill('SIGKILL');
+};
+
+const waitForDialogTitled = async (title: string) => {
+  const findDialog = () => showDialog.args.map(([options]) => options).find(options => options.title === title);
+  await waitUntil(() => Boolean(findDialog()));
+  return findDialog();
+};
+
+const playableVideo = path.resolve(__dirname, 'fixtures', 'incomplete.mp4');
+
 const getHistory = () => recordingHistory.get('recordings').map(({filePath}) => filePath);
 
 test.beforeEach(() => {
@@ -96,9 +113,11 @@ test.beforeEach(() => {
   settings.set('recordingQuality', 'standard');
   recordingHistory.clear();
   showDialog.resetHistory();
+  startRecorder = sinon.spy(ScreenRecorder.prototype, 'startRecording');
 });
 
 test.afterEach.always(async () => {
+  delete process.env['FAKE_KAP_RECORDER'];
   sinon.restore();
   await stopRecording();
 
@@ -263,4 +282,92 @@ test('pausing before the recording has started does nothing', async t => {
 
   t.true(showDialog.notCalled);
   await waitUntil(() => isShownAsPaused() === false);
+});
+
+test('a new recording works after the recorder died during one', async t => {
+  const cutOffFilePath = await start();
+  killRecorder();
+  await waitForDialogTitled('Recording error');
+
+  const filePath = await start();
+  t.not(filePath, cutOffFilePath);
+  await stopRecording();
+
+  t.deepEqual(getHistory(), [filePath]);
+  fs.rmSync(cutOffFilePath);
+});
+
+test('a recording that was cut off is offered at once', async t => {
+  const open = sinon.replace(windowManager.editor, 'open', sinon.fake());
+  const filePath = await start();
+  fs.copyFileSync(playableVideo, filePath);
+  killRecorder();
+
+  const {detail, buttons} = await waitForDialogTitled('The recording was cut off.');
+  t.true(detail.includes('playable'));
+  t.deepEqual(getHistory(), [filePath]);
+
+  await fakeAction(buttons.findIndex((button: any) => button.label === 'Show in Editor'));
+  t.is(open.lastCall.args[0].filePath, filePath);
+  await waitUntil(() => !recordingHistory.has('activeRecording'));
+});
+
+test('quitting before answering keeps a cut-off recording for the next launch', async t => {
+  const filePath = await start();
+  fs.copyFileSync(playableVideo, filePath);
+  killRecorder();
+  await waitForDialogTitled('The recording was cut off.');
+
+  cleanPastRecordings();
+  t.true(fs.existsSync(filePath));
+  t.is(recordingHistory.get('activeRecording').filePath, filePath);
+  fs.rmSync(filePath);
+});
+
+test('a new recording can start while a cut-off one that does not play is still offered', async t => {
+  const cutOffFilePath = await start();
+  killRecorder();
+  const {detail, buttons} = await waitForDialogTitled('The recording was cut off.');
+  t.true(detail.includes('corrupt'));
+
+  const filePath = await start();
+  const showInFinder = sinon.replace(shell, 'showItemInFolder', sinon.fake());
+  await fakeAction(buttons.findIndex((button: any) => button.label === 'Show in Finder'));
+  t.true(showInFinder.calledOnceWithExactly(cutOffFilePath));
+
+  // Answering must not forget the recording that runs now.
+  t.is(recordingHistory.get('activeRecording').filePath, filePath);
+  await stopRecording();
+  t.deepEqual(getHistory(), [filePath]);
+  fs.rmSync(cutOffFilePath);
+});
+
+test('a recording that could not be finished is offered at once', async t => {
+  process.env['FAKE_KAP_RECORDER'] = 'fail-stop';
+  const filePath = await start();
+  fs.copyFileSync(playableVideo, filePath);
+  await stopRecording();
+
+  await waitForDialogTitled('Recording error');
+  await waitForDialogTitled('The recording was cut off.');
+  t.deepEqual(getHistory(), [filePath]);
+});
+
+// The plugins' didStopRecording hook runs, and cleanUp is only for when it could not.
+test('plugins stop as usual after the recorder died', async t => {
+  const service = {title: 'Fake Service', didStopRecording: sinon.fake(), cleanUp: sinon.fake()};
+  const plugin = {
+    name: 'kap-fake-plugin',
+    config: {validServices: [service.title]},
+    recordServices: [service],
+    recordServicesWithStatus: [{...service, isEnabled: true}],
+  };
+  sinon.replace(plugins, 'recordingPlugins', [plugin] as any);
+  const filePath = await start();
+  killRecorder();
+  await waitForDialogTitled('The recording was cut off.');
+
+  t.true(service.didStopRecording.calledOnce);
+  t.true(service.cleanUp.notCalled);
+  fs.rmSync(filePath);
 });

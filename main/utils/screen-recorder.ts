@@ -83,6 +83,13 @@ export class ScreenRecorder {
     this.finished = subprocess.then(
       () => undefined,
       (error: unknown) => {
+        // The recorder can also fail in the middle of a recording, for example when the screen goes away.
+        // Nobody calls stopRecording() then, so clear it here to let the next recording start. After a
+        // failed start, a new recorder may already have taken its place.
+        if (this.subprocess === subprocess) {
+          this.subprocess = undefined;
+        }
+
         throw toRecorderError(error);
       },
     );
